@@ -44,6 +44,9 @@ async def transcribe_deepgram(audio: bytes, content_type: str) -> str:
         "Arabic Roll", "Behari Roll", "NomNosh Special Platter",
         "Behari Platter", "Pepsi", "Mirinda", "Sting", "Deal One",
         "Deal Two", "Deal Three", "Deal Four", "Deal Five", "Deal Six",
+        "Grilled Chicken", "grilled chicken", "grill chicken",
+        "Chicken Patty", "Nom D Max", "Nom Max",
+        "Malai Boti", "Cheese Burst", "Bistro",
     ):
         params.append(("keyterm", keyterm))
     headers = {
