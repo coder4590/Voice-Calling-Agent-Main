@@ -1,0 +1,22 @@
+[
+  {
+    "id": "ord_1785084001168",
+    "orderNumber": "NN-1936",
+    "callerId": "+923001234567",
+    "customerName": "Subhan Iqbal",
+    "items": [
+      {
+        "menuItemId": "french-fries",
+        "name": "French Fries",
+        "quantity": 1,
+        "pricePKR": 180
+      }
+    ],
+    "totalPKR": 180,
+    "deliveryType": "PICKUP",
+    "deliveryAddress": "PICKUP",
+    "status": "RECEIVED",
+    "createdAt": "2026-07-26T16:40:01.168Z",
+    "source": "VOICE_AGENT"
+  }
+]

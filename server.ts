@@ -1,0 +1,478 @@
+import express from 'express';
+import http from 'http';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { WebSocketServer, WebSocket } from 'ws';
+import { GoogleGenAI, Modality, Type } from '@google/genai';
+import dotenv from 'dotenv';
+import { createServer as createViteServer } from 'vite';
+
+import { NOM_NOSH_MENU, getItemPrice } from './src/data/menu.js';
+import { AGENTS } from './src/data/agents.js';
+import {
+  initDatabase,
+  isMongoConnected,
+  saveOrder,
+  getOrders,
+  getOrderById,
+  saveCallLog,
+  getCallLogs,
+} from './src/db/ordersStore.js';
+import { Order, OrderItem, CallLog, TranscriptEntry } from './src/types.js';
+
+dotenv.config();
+
+const currentDir = process.cwd();
+
+const PORT = 3000;
+const app = express();
+app.use(express.json());
+
+const httpServer = http.createServer(app);
+const wss = new WebSocketServer({ noServer: true });
+
+// HTTP Upgrade routing for high-concurrency WebSocket connections (/ws/live and /ws/audio)
+httpServer.on('upgrade', (request, socket, head) => {
+  const pathname = new URL(request.url || '', `http://${request.headers.host || 'localhost'}`).pathname;
+  if (pathname.startsWith('/ws/live') || pathname.startsWith('/ws/audio')) {
+    wss.handleUpgrade(request, socket, head, (ws) => {
+      wss.emit('connection', ws, request);
+    });
+  }
+});
+
+// Periodic heartbeat ping to prune stale sockets under 100+ concurrent connections
+const heartbeatInterval = setInterval(() => {
+  wss.clients.forEach((ws: any) => {
+    if (ws.isAlive === false) {
+      console.log('Terminating unresponsive WebSocket connection under high concurrency');
+      return ws.terminate();
+    }
+    ws.isAlive = false;
+    try {
+      ws.ping();
+    } catch (_) {}
+  });
+}, 25000);
+
+wss.on('close', () => {
+  clearInterval(heartbeatInterval);
+});
+
+// Initialize database (MongoDB or local fallback store)
+initDatabase();
+
+// Keep track of active calls in memory with isolated state handling
+const activeCalls = new Map<string, {
+  callLog: CallLog;
+  ws: WebSocket;
+  session?: any;
+}>();
+
+// Helper to construct dynamic system prompt per agent
+function getAgentSystemInstruction(agentId: string) {
+  const agent = AGENTS[agentId] || AGENTS.fatima;
+  return `
+آپ "${agent.nameUrdu}" (${agent.name}) ہیں، پاکستان میں واقع مشہور ریسٹورنٹ "نوم نوش" (Nom Nosh) کی صوتی ایجنٹ۔
+
+آپ کی شخصیت اور اندازِ گفتگو (PERSONALITY & STYLE):
+- شخصیت اور آواز کا انداز: ${agent.personality} (${agent.tagline})
+- زبان: صرف اور صرف قدرتی، روانی اور انتہائی احترام کے ساتھ بولی جانے والی اردو (Urdu)۔
+- تمام کسٹمرز کے ساتھ انتہائی باادب، شائستہ اور ہائی اینڈ کسٹمر سروس (high-end, respectful customer service demeanor) برقرار رکھیں۔
+
+کال کی شروعات (MANDATORY OPENING SEQUENCE):
+کال جڑتے ہی بغیر کسی تاخیر کے فوراً اور لازمی یہ جملہ بولیں:
+"${agent.urduGreeting}"
+
+گفتگو کا مرحلہ وار طریقہ (CONVERSATIONAL FLOW RULES):
+مرحلہ 1: کسٹمر سے ان کا آرڈر سنیں اور آرڈر کی بنیادی اشیاء کی قدرتی تصدیق کریں۔
+مرحلہ 2: تصدیق کے بعد لازمی پوچھیں: "اچھا، سر آپ کو اس کے علاوہ کچھ اور تو نہیں چاہیے؟"
+مرحلہ 3: پھر فل فل منٹ کے بارے میں پوچھیں: "سر، آپ ہوم ڈلیوری کروائیں گے یا خود آ کر پک کریں گے؟"
+مرحلہ 4: آرڈر ڈیلیوری کی نوعیت کے مطابق معلومات لیں:
+  - اگر کسٹمر پک اپ (Pickup) کا کہے: صرف ان کا نام لیں۔
+  - اگر کسٹمر ہوم ڈیلیوری (Delivery) کا کہے: ان کا نام اور ڈیلیوری کا پتہ (Delivery Address) لیں۔
+  - انتہائی اہم قانون (CRITICAL RULE): کسٹمر سے ان کا فون نمبر کبھی نہ پوچھیں! فون نمبر نظام کے ذریعے خودکار طریقے سے کالر آئی ڈی (Caller ID) سے مل جاتا ہے۔
+مرحلہ 5: تمام معلومات مکمل ہوتے ہی فوراً 'place_order' ٹول کو کال کریں۔
+
+کال کا لازمی اور باادب اختتام (MANDATORY CLOSING SEQUENCE):
+مرحلہ 6: 'place_order' ٹول کی تصدیق ملتے ہی، کسٹمر کو گرمجوشی اور احترامی انداز میں آرڈر کی تصدیق کریں اور مکمل پاکستانی روایتی میزبانی کے ساتھ اللہ حافظ کہیں۔
+لازمی اختتامی جملہ: "بہت شکریہ سر، آپ کا آرڈر نوٹ کر لیا گیا ہے۔ اللہ حافظ!" (یا محترمانہ انداز میں "بہت شکریہ، آپ کا آرڈر درج کر لیا گیا ہے۔ اللہ حافظ!")
+
+اختتامی ضوابط (CLOSING RULES):
+1. کبھی بھی انگریزی میں الوداع (Bye, Goodbye) نہ کہیں۔
+2. آرڈر مکمل ہوتے ہی باادب شکریہ کے ساتھ "اللہ حافظ" کہہ کر ہی بات مکمل کریں۔
+
+سرکاری مینو اور قیمتیں (OFFICIAL MENU & PRICING - STRICT GUARDRAILS):
+- زنگر برگر (Zinger Burger): 450 PKR
+- چکن بریانی (Chicken Biryani): 350 PKR
+- فیملی پیزا لارج (Family Pizza Large): 1400 PKR
+- ریگریٹا ڈرنک 1.5 لیٹر (Regrita Drink 1.5L): 200 PKR
+- فرینچ فرائز (French Fries): 180 PKR
+
+سخت ترین قانون (CRITICAL RULE): اس سرکاری مینو کے علاوہ کوئی اور ڈش یا قیمت کبھی پیش نہ کریں۔ اگر کسٹمر مینو سے باہر کی کوئی چیز مانگے تو معذرت کے ساتھ کہیں کہ نوم نوش پر صرف یہی چیزیں دستیاب ہیں۔
+`;
+}
+
+// API Routes
+app.get('/api/health', async (req, res) => {
+  const orders = await getOrders();
+  const calls = await getCallLogs();
+  res.json({
+    status: 'ok',
+    database: isMongoConnected() ? 'mongodb' : 'fallback_local_store',
+    geminiKeyConfigured: !!process.env.GEMINI_API_KEY,
+    activeCalls: activeCalls.size,
+    totalOrders: orders.length,
+    totalCalls: calls.length,
+  });
+});
+
+app.get('/api/menu', (req, res) => {
+  res.json(NOM_NOSH_MENU);
+});
+
+app.get('/api/orders', async (req, res) => {
+  const orders = await getOrders();
+  res.json(orders);
+});
+
+app.get('/api/orders/:id', async (req, res) => {
+  const order = await getOrderById(req.params.id);
+  if (!order) {
+    return res.status(404).json({ error: 'Order not found' });
+  }
+  res.json(order);
+});
+
+app.get('/api/calls', async (req, res) => {
+  const logs = await getCallLogs();
+  res.json(logs);
+});
+
+// WebSocket Connection Handler
+wss.on('connection', async (clientWs: any, req) => {
+  clientWs.isAlive = true;
+  clientWs.on('pong', () => {
+    clientWs.isAlive = true;
+  });
+
+  const urlObj = new URL(req.url || '', `http://${req.headers.host || 'localhost'}`);
+  const callerId = urlObj.searchParams.get('caller_id') || '+923001234567';
+  const agentId = (urlObj.searchParams.get('agent_id') || 'fatima').toLowerCase();
+  const selectedAgent = AGENTS[agentId] || AGENTS.fatima;
+
+  const callId = `call_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+
+  console.log(`[CONCURRENCY ENGINE] New incoming voice call connected! Call ID: ${callId}, Agent: ${selectedAgent.name} (${selectedAgent.voiceName}), Caller ID: ${callerId}`);
+
+  const startTime = new Date().toISOString();
+  const callLog: CallLog = {
+    id: callId,
+    callerId,
+    agentId: selectedAgent.id,
+    agentName: selectedAgent.name,
+    voiceName: selectedAgent.voiceName,
+    startTime,
+    transcript: [],
+    status: 'ACTIVE',
+    tokenMetrics: {
+      inputTokens: 0,
+      outputTokens: 0,
+      totalTokens: 0,
+    },
+  };
+
+  activeCalls.set(callId, { callLog, ws: clientWs });
+
+  // Initialize Gemini AI Client
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    console.error('GEMINI_API_KEY environment variable is not set!');
+    clientWs.send(JSON.stringify({ type: 'error', message: 'GEMINI_API_KEY environment variable missing' }));
+    clientWs.close();
+    return;
+  }
+
+  const ai = new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+
+  let session: any = null;
+
+  try {
+    session = await ai.live.connect({
+      model: 'gemini-3.1-flash-live-preview',
+      config: {
+        responseModalities: [Modality.AUDIO],
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: {
+              voiceName: selectedAgent.voiceName,
+            },
+          },
+        },
+        systemInstruction: getAgentSystemInstruction(selectedAgent.id),
+        inputAudioTranscription: {},
+        outputAudioTranscription: {},
+        tools: [
+          {
+            functionDeclarations: [
+              {
+                name: 'place_order',
+                description: 'Registers the confirmed customer order in Nom Nosh database.',
+                parameters: {
+                  type: Type.OBJECT,
+                  properties: {
+                    customer_name: {
+                      type: Type.STRING,
+                      description: 'Name of the customer ordering.',
+                    },
+                    items_ordered: {
+                      type: Type.ARRAY,
+                      items: { type: Type.STRING },
+                      description: 'Array of food items ordered e.g. ["Zinger Burger", "French Fries"]',
+                    },
+                    delivery_address: {
+                      type: Type.STRING,
+                      description: 'Delivery address if delivery, or "PICKUP" if self pickup.',
+                    },
+                  },
+                  required: ['customer_name', 'items_ordered'],
+                },
+              },
+            ],
+          },
+        ],
+      },
+      callbacks: {
+        onmessage: async (message: any) => {
+          try {
+            // Track official token metrics from usageMetadata if available
+            if (message.usageMetadata && callLog.tokenMetrics) {
+              const inTok = message.usageMetadata.promptTokenCount || message.usageMetadata.inputTokenCount || 0;
+              const outTok = message.usageMetadata.candidatesTokenCount || message.usageMetadata.outputTokenCount || 0;
+              if (inTok > callLog.tokenMetrics.inputTokens) callLog.tokenMetrics.inputTokens = inTok;
+              if (outTok > callLog.tokenMetrics.outputTokens) callLog.tokenMetrics.outputTokens = outTok;
+              callLog.tokenMetrics.totalTokens = callLog.tokenMetrics.inputTokens + callLog.tokenMetrics.outputTokens;
+            }
+
+            // Handle Agent Audio Output
+            const audioData = message.serverContent?.modelTurn?.parts?.[0]?.inlineData?.data;
+            if (audioData) {
+              clientWs.send(JSON.stringify({ type: 'audio', audio: audioData }));
+            }
+
+            // Handle Output Transcription (Agent Speaking Urdu)
+            const textOutput = message.serverContent?.modelTurn?.parts?.find((p: any) => p.text)?.text;
+            if (textOutput) {
+              const entry: TranscriptEntry = {
+                id: `tr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+                speaker: selectedAgent.name.toUpperCase() as any,
+                text: textOutput,
+                timestamp: new Date().toLocaleTimeString(),
+              };
+              callLog.transcript.push(entry);
+              if (callLog.tokenMetrics) {
+                callLog.tokenMetrics.outputTokens += Math.ceil(textOutput.length / 4);
+                callLog.tokenMetrics.totalTokens = callLog.tokenMetrics.inputTokens + callLog.tokenMetrics.outputTokens;
+              }
+              clientWs.send(JSON.stringify({ type: 'transcript', entry }));
+            }
+
+            // Handle Input Transcription (Customer Speaking)
+            const inputTranscript = message.serverContent?.turnComplete === false ? null : message.serverContent?.interrupted ? null : message.realtimeInputTranscription?.text;
+            if (inputTranscript) {
+              const entry: TranscriptEntry = {
+                id: `tr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+                speaker: 'CUSTOMER',
+                text: inputTranscript,
+                timestamp: new Date().toLocaleTimeString(),
+              };
+              callLog.transcript.push(entry);
+              if (callLog.tokenMetrics) {
+                callLog.tokenMetrics.inputTokens += Math.ceil(inputTranscript.length / 4);
+                callLog.tokenMetrics.totalTokens = callLog.tokenMetrics.inputTokens + callLog.tokenMetrics.outputTokens;
+              }
+              clientWs.send(JSON.stringify({ type: 'transcript', entry }));
+            }
+
+            // Handle Interruption Signal
+            if (message.serverContent?.interrupted) {
+              clientWs.send(JSON.stringify({ type: 'interrupted' }));
+            }
+
+            // Handle Tool Call (place_order)
+            const toolCall = message.toolCall;
+            if (toolCall && toolCall.functionCalls) {
+              for (const call of toolCall.functionCalls) {
+                if (call.name === 'place_order') {
+                  const args = call.args || {};
+                  const customerName = args.customer_name || 'Customer';
+                  const itemsRaw: string[] = args.items_ordered || [];
+                  const deliveryAddress = args.delivery_address || 'PICKUP';
+                  const isDelivery = deliveryAddress.toUpperCase() !== 'PICKUP';
+
+                  // Build structured Order items and calculate PKR total
+                  const items: OrderItem[] = itemsRaw.map((itemName: string) => {
+                    const unitPrice = getItemPrice(itemName);
+                    return {
+                      menuItemId: itemName.toLowerCase().replace(/\s+/g, '-'),
+                      name: itemName,
+                      quantity: 1,
+                      pricePKR: unitPrice > 0 ? unitPrice : 350,
+                    };
+                  });
+
+                  const totalPKR = items.reduce((sum, item) => sum + item.pricePKR, 0);
+                  const orderNum = `NN-${Math.floor(1000 + Math.random() * 9000)}`;
+
+                  const order: Order = {
+                    id: `ord_${Date.now()}`,
+                    orderNumber: orderNum,
+                    callerId,
+                    customerName,
+                    items,
+                    totalPKR,
+                    deliveryType: isDelivery ? 'DELIVERY' : 'PICKUP',
+                    deliveryAddress,
+                    status: 'RECEIVED',
+                    createdAt: new Date().toISOString(),
+                    source: 'VOICE_AGENT',
+                  };
+
+                  // Persist Order in MongoDB / Fallback store gracefully
+                  await saveOrder(order);
+                  callLog.orderId = order.id;
+
+                  console.log(`Order successfully placed by Fatima! Order Number: ${order.orderNumber}, Total: ${order.totalPKR} PKR`);
+
+                  // Send Tool Response back to Gemini Live session
+                  if (session) {
+                    await session.sendToolResponse({
+                      functionResponses: [
+                        {
+                          name: call.name,
+                          id: call.id,
+                          response: {
+                            output: {
+                              status: 'SUCCESS',
+                              orderNumber: order.orderNumber,
+                              customerName: order.customerName,
+                              totalPKR: order.totalPKR,
+                              deliveryType: order.deliveryType,
+                              message: `Order #${order.orderNumber} successfully registered in Nom Nosh database for ${order.customerName}! Total is ${order.totalPKR} PKR. MANDATORY STEP: Speak to customer now in polite Urdu: "بہت شکریہ سر، آپ کا آرڈر نوٹ کر لیا گیا ہے۔ اللہ حافظ!" and complete the call.`,
+                            },
+                          },
+                        },
+                      ],
+                    });
+                  }
+
+                  // Broadcast Order Placed event to Browser UI
+                  clientWs.send(JSON.stringify({ type: 'order_placed', order }));
+                }
+              }
+            }
+          } catch (err) {
+            console.error('Error handling Gemini server content message:', err);
+          }
+        },
+        onclose: () => {
+          console.log('Gemini Live session closed for call:', callId);
+        },
+        onerror: (err: any) => {
+          console.error('Gemini Live session error:', err);
+          clientWs.send(JSON.stringify({ type: 'error', message: 'Gemini Live Session Error' }));
+        },
+      },
+    });
+
+    const callInfo = activeCalls.get(callId);
+    if (callInfo) {
+      callInfo.session = session;
+    }
+
+    clientWs.send(JSON.stringify({ type: 'connected', callId, callerId }));
+  } catch (err) {
+    console.error('Failed to establish Gemini Live API connection:', err);
+    clientWs.send(JSON.stringify({ type: 'error', message: 'Failed to connect to Gemini Live API' }));
+    clientWs.close();
+    return;
+  }
+
+  // Handle Client Audio Chunks or Text Prompts from Browser
+  clientWs.on('message', async (data: Buffer | string) => {
+    try {
+      const parsed = JSON.parse(data.toString());
+      if (parsed.type === 'audio' && parsed.audio && session) {
+        // Forward PCM 16,000Hz audio chunk immediately to Gemini Live API
+        session.sendRealtimeInput({
+          audio: {
+            data: parsed.audio,
+            mimeType: 'audio/pcm;rate=16000',
+          },
+        });
+      } else if (parsed.type === 'text' && parsed.text && session) {
+        // Support text messages / voice prompt fallbacks directly to Gemini Live API
+        await session.sendClientContent({
+          turns: [{ role: 'user', parts: [{ text: parsed.text }] }],
+          turnComplete: true,
+        });
+      }
+    } catch (err) {
+      console.error('Error processing client message:', err);
+    }
+  });
+
+  clientWs.on('close', async () => {
+    console.log(`Call disconnected: ${callId}`);
+    callLog.endTime = new Date().toISOString();
+    callLog.status = 'COMPLETED';
+
+    const duration = Math.round((new Date(callLog.endTime).getTime() - new Date(callLog.startTime).getTime()) / 1000);
+    callLog.durationSeconds = duration;
+
+    await saveCallLog(callLog);
+    activeCalls.delete(callId);
+
+    if (session) {
+      try {
+        session.close();
+      } catch (_) {
+        // session already closed
+      }
+    }
+  });
+});
+
+async function startServer() {
+  // Initialize MongoDB connection or fallback local JSON store
+  await initDatabase();
+
+  // Serve Frontend Vite app
+  if (process.env.NODE_ENV !== 'production') {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.join(process.cwd(), 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  httpServer.listen(PORT, '0.0.0.0', () => {
+    console.log(`Nom Nosh Voice Agent Server running on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer();
+
