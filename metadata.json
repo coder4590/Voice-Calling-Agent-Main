@@ -1,0 +1,6 @@
+{
+  "name": "Chatkhara Original Voice Agent",
+  "description": "Real-time AI voice customer service & order-taking agent for Chatkhara Original restaurant speaking natural Roman Urdu",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,37 @@
+[
+  {
+    "id": "call_1785161830906_792",
+    "callerId": "+923001234567",
+    "agentId": "fatima",
+    "agentName": "Fatima",
+    "voiceName": "Kore",
+    "startTime": "2026-07-27T14:17:10.906Z",
+    "transcript": [],
+    "status": "COMPLETED",
+    "tokenMetrics": {
+      "inputTokens": 8611,
+      "outputTokens": 0,
+      "totalTokens": 8611
+    },
+    "orderId": "ord_1785161908156",
+    "endTime": "2026-07-27T14:18:33.268Z",
+    "durationSeconds": 82
+  },
+  {
+    "id": "call_1785161807968_580",
+    "callerId": "+923001234567",
+    "agentId": "fatima",
+    "agentName": "Fatima",
+    "voiceName": "Kore",
+    "startTime": "2026-07-27T14:16:47.968Z",
+    "transcript": [],
+    "status": "COMPLETED",
+    "tokenMetrics": {
+      "inputTokens": 1747,
+      "outputTokens": 0,
+      "totalTokens": 1747
+    },
+    "endTime": "2026-07-27T14:16:55.756Z",
+    "durationSeconds": 8
+  }
+]
