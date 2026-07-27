@@ -1,0 +1,231 @@
+[
+  {
+    "id": "call_1785146642277_908",
+    "callerId": "+923001234567",
+    "agentId": "fatima",
+    "agentName": "Fatima",
+    "voiceName": "Kore",
+    "startTime": "2026-07-27T10:04:02.278Z",
+    "transcript": [],
+    "status": "COMPLETED",
+    "tokenMetrics": {
+      "inputTokens": 1397,
+      "outputTokens": 0,
+      "totalTokens": 1397
+    },
+    "endTime": "2026-07-27T10:04:14.562Z",
+    "durationSeconds": 12
+  },
+  {
+    "id": "call_1785145337335_519",
+    "callerId": "+923001234567",
+    "agentId": "fatima",
+    "agentName": "Fatima",
+    "voiceName": "Kore",
+    "startTime": "2026-07-27T09:42:17.335Z",
+    "transcript": [],
+    "status": "COMPLETED",
+    "tokenMetrics": {
+      "inputTokens": 2306,
+      "outputTokens": 0,
+      "totalTokens": 2306
+    },
+    "orderId": "ord_1785145392286",
+    "endTime": "2026-07-27T09:43:12.368Z",
+    "durationSeconds": 55
+  },
+  {
+    "id": "call_1785145327269_472",
+    "callerId": "+923001234567",
+    "agentId": "fatima",
+    "agentName": "Fatima",
+    "voiceName": "Kore",
+    "startTime": "2026-07-27T09:42:07.269Z",
+    "transcript": [],
+    "status": "COMPLETED",
+    "tokenMetrics": {
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0
+    },
+    "endTime": "2026-07-27T09:42:14.264Z",
+    "durationSeconds": 7
+  },
+  {
+    "id": "call_1785144966339_123",
+    "callerId": "+923001234567",
+    "agentId": "mariam",
+    "agentName": "Mariam",
+    "voiceName": "Aoede",
+    "startTime": "2026-07-27T09:36:06.339Z",
+    "transcript": [],
+    "status": "COMPLETED",
+    "tokenMetrics": {
+      "inputTokens": 2929,
+      "outputTokens": 0,
+      "totalTokens": 2929
+    },
+    "orderId": "ord_1785145115902",
+    "endTime": "2026-07-27T09:38:36.006Z",
+    "durationSeconds": 150
+  },
+  {
+    "id": "call_1785144928867_866",
+    "callerId": "+923001234567",
+    "agentId": "fatima",
+    "agentName": "Fatima",
+    "voiceName": "Kore",
+    "startTime": "2026-07-27T09:35:28.867Z",
+    "transcript": [],
+    "status": "COMPLETED",
+    "tokenMetrics": {
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0
+    },
+    "endTime": "2026-07-27T09:36:02.809Z",
+    "durationSeconds": 34
+  },
+  {
+    "id": "call_1785144900263_871",
+    "callerId": "+923001234567",
+    "agentId": "fatima",
+    "agentName": "Fatima",
+    "voiceName": "Kore",
+    "startTime": "2026-07-27T09:35:00.263Z",
+    "transcript": [],
+    "status": "COMPLETED",
+    "tokenMetrics": {
+      "inputTokens": 1396,
+      "outputTokens": 0,
+      "totalTokens": 1396
+    },
+    "endTime": "2026-07-27T09:35:12.786Z",
+    "durationSeconds": 13
+  },
+  {
+    "id": "call_1785144622555_880",
+    "callerId": "+923001234567",
+    "agentId": "fatima",
+    "agentName": "Fatima",
+    "voiceName": "Kore",
+    "startTime": "2026-07-27T09:30:22.555Z",
+    "transcript": [],
+    "status": "COMPLETED",
+    "tokenMetrics": {
+      "inputTokens": 2699,
+      "outputTokens": 0,
+      "totalTokens": 2699
+    },
+    "orderId": "ord_1785144782885",
+    "endTime": "2026-07-27T09:33:03.073Z",
+    "durationSeconds": 161
+  },
+  {
+    "id": "call_1785144495912_659",
+    "callerId": "+923001234567",
+    "agentId": "mariam",
+    "agentName": "Mariam",
+    "voiceName": "Aoede",
+    "startTime": "2026-07-27T09:28:15.912Z",
+    "transcript": [],
+    "status": "COMPLETED",
+    "tokenMetrics": {
+      "inputTokens": 4924,
+      "outputTokens": 0,
+      "totalTokens": 4924
+    },
+    "orderId": "ord_1785144598909",
+    "endTime": "2026-07-27T09:30:06.180Z",
+    "durationSeconds": 110
+  },
+  {
+    "id": "call_1785144448703_677",
+    "callerId": "+923001234567",
+    "agentId": "fatima",
+    "agentName": "Fatima",
+    "voiceName": "Kore",
+    "startTime": "2026-07-27T09:27:28.703Z",
+    "transcript": [],
+    "status": "COMPLETED",
+    "tokenMetrics": {
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0
+    },
+    "endTime": "2026-07-27T09:28:10.108Z",
+    "durationSeconds": 41
+  },
+  {
+    "id": "call_1785144280664_671",
+    "callerId": "+923001234567",
+    "agentId": "fatima",
+    "agentName": "Fatima",
+    "voiceName": "Kore",
+    "startTime": "2026-07-27T09:24:40.664Z",
+    "transcript": [],
+    "status": "COMPLETED",
+    "tokenMetrics": {
+      "inputTokens": 5749,
+      "outputTokens": 0,
+      "totalTokens": 5749
+    },
+    "orderId": "ord_1785144436712",
+    "endTime": "2026-07-27T09:27:24.644Z",
+    "durationSeconds": 164
+  },
+  {
+    "id": "call_1785137028301_830",
+    "callerId": "+923001234567",
+    "agentId": "ariba",
+    "agentName": "Ariba",
+    "voiceName": "Fenrir",
+    "startTime": "2026-07-27T07:23:48.301Z",
+    "transcript": [],
+    "status": "COMPLETED",
+    "tokenMetrics": {
+      "inputTokens": 5234,
+      "outputTokens": 0,
+      "totalTokens": 5234
+    },
+    "orderId": "ord_1785137090608",
+    "endTime": "2026-07-27T07:24:57.743Z",
+    "durationSeconds": 69
+  },
+  {
+    "id": "call_1785136212801_1",
+    "callerId": "+923001234567",
+    "agentId": "mariam",
+    "agentName": "Mariam",
+    "voiceName": "Aoede",
+    "startTime": "2026-07-27T07:10:12.801Z",
+    "transcript": [],
+    "status": "COMPLETED",
+    "tokenMetrics": {
+      "inputTokens": 5545,
+      "outputTokens": 0,
+      "totalTokens": 5545
+    },
+    "orderId": "ord_1785136293386",
+    "endTime": "2026-07-27T07:11:40.955Z",
+    "durationSeconds": 88
+  },
+  {
+    "id": "call_1785136030028_670",
+    "callerId": "+923001234567",
+    "agentId": "fatima",
+    "agentName": "Fatima",
+    "voiceName": "Kore",
+    "startTime": "2026-07-27T07:07:10.028Z",
+    "transcript": [],
+    "status": "COMPLETED",
+    "tokenMetrics": {
+      "inputTokens": 5131,
+      "outputTokens": 0,
+      "totalTokens": 5131
+    },
+    "orderId": "ord_1785136091304",
+    "endTime": "2026-07-27T07:08:18.924Z",
+    "durationSeconds": 69
+  }
+]
