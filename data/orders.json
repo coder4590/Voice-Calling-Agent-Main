@@ -1,0 +1,22 @@
+[
+  {
+    "id": "ord_1785155025103",
+    "orderNumber": "NN-6317",
+    "callerId": "+923001234567",
+    "customerName": "Farhan",
+    "items": [
+      {
+        "menuItemId": "french-fries",
+        "name": "French Fries",
+        "quantity": 1,
+        "pricePKR": 180
+      }
+    ],
+    "totalPKR": 180,
+    "deliveryType": "PICKUP",
+    "deliveryAddress": "PICKUP",
+    "status": "RECEIVED",
+    "createdAt": "2026-07-27T12:23:45.103Z",
+    "source": "VOICE_AGENT"
+  }
+]

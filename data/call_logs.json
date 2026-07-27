@@ -1,0 +1,37 @@
+[
+  {
+    "id": "call_1785155149079_859",
+    "callerId": "+923001234567",
+    "agentId": "ariba",
+    "agentName": "Ariba",
+    "voiceName": "Fenrir",
+    "startTime": "2026-07-27T12:25:49.079Z",
+    "transcript": [],
+    "status": "COMPLETED",
+    "tokenMetrics": {
+      "inputTokens": 2455,
+      "outputTokens": 0,
+      "totalTokens": 2455
+    },
+    "endTime": "2026-07-27T12:26:37.749Z",
+    "durationSeconds": 49
+  },
+  {
+    "id": "call_1785154984126_978",
+    "callerId": "+923001234567",
+    "agentId": "fatima",
+    "agentName": "Fatima",
+    "voiceName": "Kore",
+    "startTime": "2026-07-27T12:23:04.126Z",
+    "transcript": [],
+    "status": "COMPLETED",
+    "tokenMetrics": {
+      "inputTokens": 5342,
+      "outputTokens": 0,
+      "totalTokens": 5342
+    },
+    "orderId": "ord_1785155025103",
+    "endTime": "2026-07-27T12:23:50.401Z",
+    "durationSeconds": 46
+  }
+]
