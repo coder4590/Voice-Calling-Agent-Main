@@ -1,0 +1,24 @@
+[
+  {
+    "id": "usr_admin_001",
+    "name": "Enterprise System Admin",
+    "email": "admin@platform.com",
+    "password": "admin123",
+    "role": "ADMIN",
+    "organization": "SaaS Platform Ops",
+    "phone": "+92 300 0000000",
+    "industry": "Enterprise SaaS",
+    "createdAt": "2026-08-07T18:27:47.266Z"
+  },
+  {
+    "id": "usr_customer_001",
+    "name": "Farhan Iqbal (Client)",
+    "email": "client@chatkhara.com",
+    "password": "client123",
+    "role": "CUSTOMER",
+    "organization": "Chatkhara House Ltd",
+    "phone": "+92 300 1234567",
+    "industry": "Food & Hospitality",
+    "createdAt": "2026-08-07T18:27:47.266Z"
+  }
+]

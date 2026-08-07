@@ -1,0 +1,14 @@
+[
+  {
+    "id": "bk_chatkhara_001",
+    "userId": "usr_customer_001",
+    "userEmail": "client@chatkhara.com",
+    "organization": "Chatkhara House Ltd",
+    "agentId": "chatkhara",
+    "agentName": "Restaurant Order Taking Agent",
+    "status": "ACTIVE",
+    "bookedAt": "2026-08-07T18:27:47.266Z",
+    "metaPhoneNumberId": "109283748291038",
+    "voiceProfile": "fatima"
+  }
+]

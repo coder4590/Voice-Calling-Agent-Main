@@ -1,0 +1,6 @@
+{
+  "name": "OmniConnect",
+  "description": "Enterprise-grade sub-300ms 3D AI voice operating system powered by Gemini 2.0 Multimodal engine with automated phone calls, WhatsApp, and spatial workflow orchestration.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
