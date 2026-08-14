@@ -1,5 +1,65 @@
 [
   {
+    "id": "call_1786723270839_888",
+    "callerId": "+923001234567",
+    "agentId": "fatima",
+    "agentName": "Fatima",
+    "voiceName": "Kore",
+    "startTime": "2026-08-14T16:01:10.840Z",
+    "transcript": [],
+    "status": "COMPLETED",
+    "tokenMetrics": {
+      "inputTokens": 2579,
+      "outputTokens": 80,
+      "totalTokens": 4207,
+      "systemTokens": 1548,
+      "estimatedCostUSD": 0.00212,
+      "estimatedCostPKR": 0.5904
+    },
+    "endTime": "2026-08-14T16:01:21.496Z",
+    "durationSeconds": 11
+  },
+  {
+    "id": "call_1786723246079_14",
+    "callerId": "+923001234567",
+    "agentId": "fatima",
+    "agentName": "Fatima",
+    "voiceName": "Kore",
+    "startTime": "2026-08-14T16:00:46.079Z",
+    "transcript": [],
+    "status": "COMPLETED",
+    "tokenMetrics": {
+      "inputTokens": 2579,
+      "outputTokens": 48,
+      "totalTokens": 4175,
+      "systemTokens": 1548,
+      "estimatedCostUSD": 0.002056,
+      "estimatedCostPKR": 0.5726
+    },
+    "endTime": "2026-08-14T16:00:54.597Z",
+    "durationSeconds": 9
+  },
+  {
+    "id": "call_1786128063037_327",
+    "callerId": "+923001234567",
+    "agentId": "fatima",
+    "agentName": "Fatima",
+    "voiceName": "Kore",
+    "startTime": "2026-08-07T18:41:03.037Z",
+    "transcript": [],
+    "status": "COMPLETED",
+    "tokenMetrics": {
+      "inputTokens": 2684,
+      "outputTokens": 74,
+      "totalTokens": 4305,
+      "systemTokens": 1548,
+      "estimatedCostUSD": 0.002181,
+      "estimatedCostPKR": 0.6073
+    },
+    "endTime": "2026-08-07T18:41:13.417Z",
+    "durationSeconds": 10
+  },
+  {
     "id": "call_1786127652195_160",
     "callerId": "+923001234567",
     "agentId": "fatima",
