@@ -1,4 +1,4 @@
-
+import { listAgentTypes } from "../control-plane/agent-types/service";
 import { agentsRouter } from "./agents/router";
 import { findOrganizationContext } from "../auth/organization-context";
 import { findOrganizationById } from "../control-plane/organizations/service";
@@ -81,6 +81,15 @@ apiRouter.get(
     res.json({
       organization,
       role: req.organization!.role,
+    });
+  }
+);
+apiRouter.get(
+  "/agent-types",
+  requireAuthentication,
+  (_req: AuthenticatedRequest, res) => {
+    res.json({
+      agentTypes: listAgentTypes(),
     });
   }
 );

@@ -8,6 +8,12 @@ import { GoogleGenAI, Modality, Type } from '@google/genai';
 import dotenv from 'dotenv';
 import { createServer as createViteServer } from 'vite';
 import { apiRouter } from './src/api/router.js';
+import { findAgent } from './src/control-plane/agents/service.js';
+import { toRuntimeAgent } from './src/runtime/agents/adapter.js';
+import {
+  canAgentUseTool,
+  getAllowedRuntimeToolNames,
+} from './src/runtime/agents/capabilities.js';
 
 import { RESTAURANTS, ALL_RESTAURANTS_MENUS, CHATKHARA_MENU, SUPER_IDEAL_BAKERS_MENU, getItemPrice } from './src/data/menu.js';
 import { AGENTS } from './src/data/agents.js';
@@ -101,10 +107,19 @@ const activeCalls = new Map<string, {
 }>();
 
 // Helper to construct dynamic system prompt per agent and selected restaurant
-function getAgentSystemInstruction(agentId: string, restaurantId: string = 'super_ideal_bakers') {
-  const agent = AGENTS[agentId] || AGENTS.fatima;
-  const restKey = (restaurantId || 'super_ideal_bakers') as RestaurantId;
-  const tenant = RESTAURANTS[restKey] || RESTAURANTS.super_ideal_bakers || {
+function getAgentSystemInstruction(
+  agentId: string,
+  restaurantId: string = 'super_ideal_bakers',
+  runtimeAgent?: ReturnType<typeof toRuntimeAgent>
+){
+  const agent = runtimeAgent || AGENTS[agentId] || AGENTS.fatima;
+
+const restKey =
+  (restaurantId || 'super_ideal_bakers') as RestaurantId;
+
+const tenant =
+  RESTAURANTS[restKey] ||
+  RESTAURANTS.super_ideal_bakers || {
     id: restaurantId,
     name: 'Super Ideal Bakers',
     nameUrdu: 'سپر آئیڈیل بیکرز',
@@ -113,6 +128,18 @@ function getAgentSystemInstruction(agentId: string, restaurantId: string = 'supe
     accentHex: '#F59E0B',
     categories: ['FEAST FLAVOURS (Pizzas)', 'BURGERS', 'SANDWICHES', 'SHAWARMA & PRATHA ROLL'],
   };
+    const runtimeAgentName =
+    runtimeAgent?.name ||
+    (agent as any).name ||
+    'Voice Agent';
+
+  const runtimeBusinessName =
+    runtimeAgent?.businessName ||
+    tenant.name;
+
+  const runtimeLanguage =
+    runtimeAgent?.language ||
+    'roman_urdu';
   const isIspMode = restKey === 'mariam_isp' || tenant.cuisine?.toLowerCase().includes('isp') || tenant.name?.toLowerCase().includes('isp');
 
   const menuList = ALL_RESTAURANTS_MENUS[restKey] || SUPER_IDEAL_BAKERS_MENU || CHATKHARA_MENU;
@@ -123,14 +150,24 @@ function getAgentSystemInstruction(agentId: string, restaurantId: string = 'supe
     ? `Rules: ${(tenant as any).promptRules}\n`
     : '';
 
-  const isSuperIdeal = restKey === 'super_ideal_bakers';
-  const conversationalPhrases = isSuperIdeal
-    ? `You are Fatima, the polite, warm Roman Urdu order taker for Super Ideal Bakers in Pakistan.
-GREETING RULE: You MUST start every new conversation with: "Assalam-o-Alaikum, Super Ideal Bakers mein khush-amdeed! Ji, aaj kya order karenge?"
-Use natural warm Roman Urdu phrases like "Ji sir, hamare paas...", "Ji okay sir", "Acha theek hai sir...", "Ji sir, main ye..."\n`
-    : `GREETING RULE: Start every new conversation with: "Assalam-o-Alaikum, ${tenant.name} mein khush-amdeed! Ji, aaj kya order karenge?"\n`;
+  const conversationalPhrases = `
+You are ${runtimeAgentName}, the polite and warm voice agent for ${runtimeBusinessName} in Pakistan.
 
-  return `Order taker "${(tenant as any).alias || agent.name}" for "${tenant.name}" in Pakistan.
+LANGUAGE RULE:
+- Primary language: ${runtimeLanguage}.
+- Use the configured language consistently unless the caller clearly asks for another supported language.
+
+GREETING RULE:
+- Start every new conversation with:
+  "Assalam-o-Alaikum, ${runtimeBusinessName} mein khush-amdeed! Ji, aaj kya order karenge?"
+
+VOICE STYLE:
+- Use natural, warm, polite Roman Urdu when the configured language is roman_urdu.
+- Keep responses short and conversational, usually 1-2 sentences.
+- Do not sound robotic or overly formal.
+`;
+
+  return `Order taker "${runtimeAgentName}" for "${runtimeBusinessName}" in Pakistan.
 
 CRITICAL VOICE & ANTI-REPETITION RULES:
 - ABSOLUTELY NO INTERNAL MONOLOGUE, THINKING OUT LOUD, OR ENGLISH COMMENTARY.
@@ -1198,12 +1235,95 @@ wss.on('connection', async (clientWs: any, req) => {
     console.warn('[WEBSOCKET WARNING] Client socket error:', err?.message || err);
   });
 
-  const urlObj = new URL(req.url || '', `http://${req.headers.host || 'localhost'}`);
-  const callerId = urlObj.searchParams.get('caller_id') || '+923001234567';
-  const agentId = (urlObj.searchParams.get('agent_id') || 'fatima').toLowerCase();
-  const restaurantId = (urlObj.searchParams.get('restaurant_id') || 'super_ideal_bakers').toLowerCase() as RestaurantId;
-  const selectedAgent = AGENTS[agentId] || AGENTS.fatima;
-  const selectedRestaurant = RESTAURANTS[restaurantId in RESTAURANTS ? restaurantId : 'super_ideal_bakers'];
+  const urlObj = new URL(
+  req.url || '',
+  `http://${req.headers.host || 'localhost'}`
+);
+
+const callerId =
+  urlObj.searchParams.get('caller_id') ||
+  '+923001234567';
+
+const agentId =
+  (urlObj.searchParams.get('agent_id') || 'fatima').toLowerCase();
+
+const organizationId =
+  urlObj.searchParams.get('organization_id');
+
+const restaurantId =
+  (
+    urlObj.searchParams.get('restaurant_id') ||
+    'super_ideal_bakers'
+  ).toLowerCase() as RestaurantId;
+
+let runtimeAgent: ReturnType<typeof toRuntimeAgent> | null = null;
+
+if (
+  organizationId &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    agentId
+  )
+) {
+  const controlPlaneAgent = await findAgent(
+    organizationId,
+    agentId
+  );
+
+  if (!controlPlaneAgent) {
+    console.warn(
+      `[RUNTIME AGENT] Control Plane Agent not found: ${agentId}`
+    );
+
+    if (clientWs.readyState === WebSocket.OPEN) {
+      clientWs.send(
+        JSON.stringify({
+          type: 'error',
+          message: 'Agent not found',
+        })
+      );
+
+      clientWs.close();
+    }
+
+    return;
+  }
+
+  try {
+    runtimeAgent = toRuntimeAgent(controlPlaneAgent);
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : 'Unable to load runtime agent';
+
+    console.warn(
+      `[RUNTIME AGENT] Agent cannot be used: ${message}`
+    );
+
+    if (clientWs.readyState === WebSocket.OPEN) {
+      clientWs.send(
+        JSON.stringify({
+          type: 'error',
+          message,
+        })
+      );
+
+      clientWs.close();
+    }
+
+    return;
+  }
+}
+
+const selectedAgent =
+  runtimeAgent || AGENTS[agentId] || AGENTS.fatima;
+
+const selectedRestaurant =
+  RESTAURANTS[
+    restaurantId in RESTAURANTS
+      ? restaurantId
+      : 'super_ideal_bakers'
+  ];
 
   const callId = `call_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
 
@@ -1215,7 +1335,7 @@ wss.on('connection', async (clientWs: any, req) => {
     callerId,
     agentId: selectedAgent.id,
     agentName: selectedAgent.name,
-    voiceName: selectedAgent.voiceName,
+    voiceName: runtimeAgent?.voiceName || selectedAgent.voiceName,
     startTime,
     transcript: [],
     status: 'ACTIVE',
@@ -1239,7 +1359,7 @@ wss.on('connection', async (clientWs: any, req) => {
   let agentSilenceTimeout: NodeJS.Timeout | null = null;
 
   // Live Token & Cost Telemetry tracking (Separated: System Prompt, User Mic Input, Agent Speech Output)
-  const systemInstructionText = getAgentSystemInstruction(selectedAgent.id, selectedRestaurant.id);
+  const systemInstructionText = getAgentSystemInstruction(selectedAgent.id,selectedRestaurant.id,runtimeAgent ?? undefined);
   const systemPromptTokens = Math.ceil(systemInstructionText.length / 4) + 110; // Exact prompt text tokens + tool schemas
   let activeAudioInTokens = 0;    // User microphone audio stream input tokens
   let activeAudioOutTokens = 0;   // AI voice speech audio response output tokens
@@ -1547,8 +1667,17 @@ wss.on('connection', async (clientWs: any, req) => {
   for (const modelName of liveModels) {
     if (isClientClosed) return;
     try {
-      console.log(`[LIVE ENGINE] Attempting connection with model: ${modelName}`);
-      session = await ai.live.connect({
+  console.log(`[LIVE ENGINE] Attempting connection with model: ${modelName}`);
+
+  const allowedRuntimeTools = getAllowedRuntimeToolNames(
+  runtimeAgent?.capabilities ?? []
+);
+
+const runtimeToolDeclarations = [
+  // existing functionDeclarations array goes here
+];
+
+session = await ai.live.connect({
         model: modelName,
         config: {
           responseModalities: [Modality.AUDIO],
@@ -1559,125 +1688,133 @@ wss.on('connection', async (clientWs: any, req) => {
               },
             },
           },
-          systemInstruction: getAgentSystemInstruction(selectedAgent.id, selectedRestaurant.id),
+          systemInstruction: getAgentSystemInstruction(
+  selectedAgent.id,
+  selectedRestaurant.id,
+  runtimeAgent ?? undefined
+),
           inputAudioTranscription: {},
           outputAudioTranscription: {},
           tools: [
-            {
-              functionDeclarations: [
-                {
-                  name: 'query_menu_catalog',
-                  description: 'Queries menu items, prices in PKR, and availability.',
-                  parameters: {
-                    type: Type.OBJECT,
-                    properties: {
-                      category_or_item_query: {
-                        type: Type.STRING,
-                        description: 'Dish name or category e.g. "Karahi", "Drinks".',
-                      },
-                    },
-                  },
-                },
-                {
-                  name: 'place_order',
-                  description: 'Registers or updates customer order in POS.',
-                  parameters: {
-                    type: Type.OBJECT,
-                    properties: {
-                      customer_name: {
-                        type: Type.STRING,
-                        description: 'Customer name.',
-                      },
-                      items_ordered: {
-                        type: Type.ARRAY,
-                        items: { type: Type.STRING },
-                        description: 'Items ordered e.g. ["Chicken Biryani"]',
-                      },
-                      delivery_address: {
-                        type: Type.STRING,
-                        description: 'Address or "PICKUP".',
-                      },
-                      promo_code: {
-                        type: Type.STRING,
-                        description: 'Optional promo code.',
-                      },
-                      is_order_update: {
-                        type: Type.BOOLEAN,
-                        description: 'True if modifying existing order.',
-                      },
-                    },
-                    required: ['customer_name', 'items_ordered'],
-                  },
-                },
-                {
-                  name: 'check_item_stock',
-                  description: 'Checks stock levels for an item in POS.',
-                  parameters: {
-                    type: Type.OBJECT,
-                    properties: {
-                      item_name: {
-                        type: Type.STRING,
-                        description: 'Dish name.',
-                      },
-                    },
-                    required: ['item_name'],
-                  },
-                },
-                {
-                  name: 'apply_promo_code',
-                  description: 'Validates promo code and returns PKR discount.',
-                  parameters: {
-                    type: Type.OBJECT,
-                    properties: {
-                      promo_code: {
-                        type: Type.STRING,
-                        description: 'Promo code.',
-                      },
-                      subtotal_pkr: {
-                        type: Type.NUMBER,
-                        description: 'Order subtotal in PKR.',
-                      },
-                    },
-                    required: ['promo_code', 'subtotal_pkr'],
-                  },
-                },
-                {
-                  name: 'get_pos_kitchen_status',
-                  description: 'Gets POS and kitchen printer status.',
-                  parameters: {
-                    type: Type.OBJECT,
-                    properties: {
-                      restaurant_id: {
-                        type: Type.STRING,
-                        description: 'Tenant ID.',
-                      },
-                    },
-                  },
-                },
-                {
-                  name: 'check_tenant_subscription',
-                  description: 'Queries tenant subscription plan and usage.',
-                  parameters: {
-                    type: Type.OBJECT,
-                    properties: {
-                      tenant_id: {
-                        type: Type.STRING,
-                        description: 'Tenant ID.',
-                      },
-                    },
-                  },
-                },
-                {
-                  name: 'get_billing_plans_info',
-                  description: 'Returns subscription plans and pricing.',
-                  parameters: {
-                    type: Type.OBJECT,
-                    properties: {},
-                  },
-                },
-              ],
+  {
+    functionDeclarations: [
+      {
+        name: 'query_menu_catalog',
+        description: 'Queries menu items, prices in PKR, and availability.',
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            category_or_item_query: {
+              type: Type.STRING,
+              description: 'Dish name or category e.g. "Karahi", "Drinks".',
             },
-          ],
+          },
+        },
+      },
+      {
+        name: 'place_order',
+        description: 'Registers or updates customer order in POS.',
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            customer_name: {
+              type: Type.STRING,
+              description: 'Customer name.',
+            },
+            items_ordered: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: 'Items ordered e.g. ["Chicken Biryani"]',
+            },
+            delivery_address: {
+              type: Type.STRING,
+              description: 'Address or "PICKUP".',
+            },
+            promo_code: {
+              type: Type.STRING,
+              description: 'Optional promo code.',
+            },
+            is_order_update: {
+              type: Type.BOOLEAN,
+              description: 'True if modifying existing order.',
+            },
+          },
+          required: ['customer_name', 'items_ordered'],
+        },
+      },
+      {
+        name: 'check_item_stock',
+        description: 'Checks stock levels for an item in POS.',
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            item_name: {
+              type: Type.STRING,
+              description: 'Dish name.',
+            },
+          },
+          required: ['item_name'],
+        },
+      },
+      {
+        name: 'apply_promo_code',
+        description: 'Validates promo code and returns PKR discount.',
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            promo_code: {
+              type: Type.STRING,
+              description: 'Promo code.',
+            },
+            subtotal_pkr: {
+              type: Type.NUMBER,
+              description: 'Order subtotal in PKR.',
+            },
+          },
+          required: ['promo_code', 'subtotal_pkr'],
+        },
+      },
+      {
+        name: 'get_pos_kitchen_status',
+        description: 'Gets POS and kitchen printer status.',
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            restaurant_id: {
+              type: Type.STRING,
+              description: 'Tenant ID.',
+            },
+          },
+        },
+      },
+      {
+        name: 'check_tenant_subscription',
+        description: 'Queries tenant subscription plan and usage.',
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            tenant_id: {
+              type: Type.STRING,
+              description: 'Tenant ID.',
+            },
+          },
+        },
+      },
+      {
+        name: 'get_billing_plans_info',
+        description: 'Returns subscription plans and pricing.',
+        parameters: {
+          type: Type.OBJECT,
+          properties: {},
+        },
+      },
+    ].filter(
+      (tool: any) =>
+        typeof tool.name === 'string' &&
+        allowedRuntimeTools.has(tool.name)
+    ),
+  },
+],
         },
         callbacks: {
           onmessage: async (message: any) => {
@@ -1784,6 +1921,40 @@ wss.on('connection', async (clientWs: any, req) => {
               if (toolCall && toolCall.functionCalls) {
                 for (const call of toolCall.functionCalls) {
                   try {
+                                        const toolArgs = (call.args || {}) as Record<string, unknown>;
+
+                    if (
+                      runtimeAgent &&
+                      !canAgentUseTool(
+                        runtimeAgent.capabilities,
+                        call.name,
+                        toolArgs
+                      )
+                    ) {
+                      console.warn(
+                        `[RUNTIME CAPABILITY BLOCK] Agent ${runtimeAgent.id} attempted unauthorized tool: ${call.name}`
+                      );
+
+                      if (session && !isClientClosed) {
+                        await session.sendToolResponse({
+                          functionResponses: [
+                            {
+                              name: call.name,
+                              id: call.id,
+                              response: {
+                                output: {
+                                  status: 'FORBIDDEN',
+                                  message:
+                                    'Tool access denied for this agent capability set.',
+                                },
+                              },
+                            },
+                          ],
+                        });
+                      }
+
+                      continue;
+                    }
                     if (call.name === 'query_menu_catalog') {
                       const args = call.args || {};
                       const query = (args.category_or_item_query || '').toLowerCase().trim();
