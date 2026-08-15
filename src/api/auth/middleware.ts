@@ -1,6 +1,11 @@
 import type { NextFunction, Request, Response } from "express";
 import { verifyKeycloakToken } from "../../auth/keycloak/verifier";
 import {
+  findOrganizationMembership,
+  roleCanPerform,
+  type OrganizationRole,
+} from "../../control-plane/authorization/service";
+import {
   findUserByKeycloakSubject,
   provisionUserFromKeycloak,
   type AuthenticatedUser,
@@ -8,6 +13,12 @@ import {
 
 export type AuthenticatedRequest = Request & {
   user?: AuthenticatedUser;
+  organization?: AuthenticatedOrganization;
+};
+
+export type AuthenticatedOrganization = {
+  id: string;
+  role: OrganizationRole;
 };
 
 export async function requireAuthentication(
@@ -79,4 +90,76 @@ if (!user) {
       message: "Invalid or expired access token",
     });
   }
+}
+
+export async function requireOrganizationAccess(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  const organizationId = req.header("x-organization-id");
+
+  if (!organizationId) {
+    res.status(400).json({
+      error: "organization_required",
+      message: "X-Organization-Id header is required",
+    });
+    return;
+  }
+
+  if (!req.user) {
+    res.status(401).json({
+      error: "unauthorized",
+      message: "Authentication is required",
+    });
+    return;
+  }
+
+  const membership = await findOrganizationMembership(
+    req.user.id,
+    organizationId
+  );
+
+  if (!membership) {
+  res.status(403).json({
+    error: "forbidden",
+    message: "User does not belong to this organization",
+  });
+  return;
+}
+
+req.organization = {
+  id: organizationId,
+  role: membership.role,
+};
+
+next();
+}
+
+export function requireOrganizationRole(
+  allowedRoles: OrganizationRole[]
+) {
+  return (
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): void => {
+    if (!req.organization) {
+      res.status(401).json({
+        error: "unauthorized",
+        message: "Authenticated organization context is required",
+      });
+      return;
+    }
+
+    if (!roleCanPerform(req.organization.role, allowedRoles)) {
+      res.status(403).json({
+        error: "forbidden",
+        message: "Insufficient organization role",
+      });
+      return;
+    }
+
+    next();
+  };
 }

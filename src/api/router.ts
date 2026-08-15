@@ -1,6 +1,10 @@
+
 import { findOrganizationContext } from "../auth/organization-context";
+import { findOrganizationById } from "../control-plane/organizations/service";
 import { Router } from "express";
 import {
+  requireOrganizationAccess,
+  requireOrganizationRole,
   requireAuthentication,
   type AuthenticatedRequest,
 } from "./auth/middleware";
@@ -42,6 +46,38 @@ apiRouter.get(
         name: req.user!.full_name,
       },
       organizations,
+    });
+  }
+);
+apiRouter.get(
+  "/organizations/:organizationId",
+  requireAuthentication,
+  requireOrganizationAccess,
+  async (req: AuthenticatedRequest, res) => {
+
+    if (req.params.organizationId !== req.organization!.id) {
+      res.status(403).json({
+        error: "forbidden",
+        message: "Organization context does not match requested organization",
+      });
+      return;
+    }
+
+    const organization = await findOrganizationById(
+      req.organization!.id
+    );
+
+    if (!organization) {
+      res.status(404).json({
+        error: "not_found",
+        message: "Organization not found",
+      });
+      return;
+    }
+
+    res.json({
+      organization,
+      role: req.organization!.role,
     });
   }
 );

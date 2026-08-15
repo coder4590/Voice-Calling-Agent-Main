@@ -37,6 +37,26 @@ export async function createOrganization(input: {
 
   return result.rows[0];
 }
+export async function findOrganizationById(
+  organizationId: string
+): Promise<Organization | null> {
+  const result = await db.query<Organization>(
+    `
+      SELECT
+        id,
+        name,
+        slug,
+        industry,
+        status
+      FROM organizations
+      WHERE id = $1
+      LIMIT 1
+    `,
+    [organizationId]
+  );
+
+  return result.rows[0] ?? null;
+}
 
 export async function addOrganizationOwner(
   organizationId: string,
