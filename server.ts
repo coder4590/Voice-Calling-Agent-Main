@@ -7,6 +7,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { GoogleGenAI, Modality, Type } from '@google/genai';
 import dotenv from 'dotenv';
 import { createServer as createViteServer } from 'vite';
+import { apiRouter } from './src/api/router.js';
 
 import { RESTAURANTS, ALL_RESTAURANTS_MENUS, CHATKHARA_MENU, SUPER_IDEAL_BAKERS_MENU, getItemPrice } from './src/data/menu.js';
 import { AGENTS } from './src/data/agents.js';
@@ -39,6 +40,7 @@ const currentDir = process.cwd();
 const PORT = 3000;
 const app = express();
 app.use(express.json());
+app.use('/api', apiRouter);
 
 const httpServer = http.createServer(app);
 const wss = new WebSocketServer({ noServer: true });
