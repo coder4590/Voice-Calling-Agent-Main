@@ -1,4 +1,5 @@
 
+import { agentsRouter } from "./agents/router";
 import { findOrganizationContext } from "../auth/organization-context";
 import { findOrganizationById } from "../control-plane/organizations/service";
 import { Router } from "express";
@@ -10,6 +11,8 @@ import {
 } from "./auth/middleware";
 
 export const apiRouter = Router();
+
+apiRouter.use("/agents", agentsRouter);
 
 apiRouter.get("/health", (_req, res) => {
   res.json({
