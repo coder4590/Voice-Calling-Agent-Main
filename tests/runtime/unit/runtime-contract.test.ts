@@ -9,7 +9,13 @@ import {
   isRuntimeContract,
   isRuntimeContractVersionCompatible,
 } from "../../../src/runtime/contracts/types";
-
+const languageProfile = {
+  language: "ur" as const,
+  locale: "ur-PK" as const,
+  dialect: "pakistani" as const,
+  script: "latin" as const,
+  normalization: "roman_urdu" as const,
+};
 describe("Runtime contract", () => {
   it("builds a versioned provider-independent contract", () => {
     const contract = buildRuntimeContract({
@@ -23,6 +29,7 @@ describe("Runtime contract", () => {
 
       provider: "gemini",
       runtimeProfile: "voice_ordering_v1",
+      languageProfile,
       environment: "production",
 
       configuration: {
@@ -78,7 +85,45 @@ describe("Runtime contract", () => {
       "promotion.apply",
     ]);
   });
+  it("rejects a contract with an invalid language profile", () => {
+    const contract = buildRuntimeContract({
+      deploymentId: "deployment-invalid-language",
+      organizationId: "organization-invalid-language",
+      agentId: "agent-invalid-language",
+      revisionId: "revision-invalid-language",
 
+      agentTypeKey: "restaurant_order",
+      agentTypeVersion: 1,
+
+      provider: "gemini",
+      runtimeProfile: "voice_ordering_v1",
+      environment: "production",
+
+      languageProfile: {
+        language: "ur",
+        locale: "en-PK",
+        dialect: "pakistani",
+        script: "latin",
+        normalization: "roman_urdu",
+      },
+
+      configuration: {
+        business_name: "Test Restaurant",
+        language: "roman_urdu",
+        voice: "Kore",
+      },
+
+      capabilities: [
+        "menu.read",
+        "inventory.check",
+        "order.create",
+        "order.update",
+        "promotion.apply",
+      ],
+    });
+
+    expect(isRuntimeContract(contract)).toBe(false);
+  });
   it("supports the future Devetroon provider", () => {
     const contract = buildRuntimeContract({
       deploymentId: "deployment-2",
@@ -91,6 +136,7 @@ describe("Runtime contract", () => {
 
       provider: "devetroon",
       runtimeProfile: "voice_ordering_v1",
+      languageProfile,
       environment: "staging",
 
       configuration: {
@@ -129,6 +175,7 @@ describe("Runtime contract", () => {
 
       provider: "gemini",
       runtimeProfile: "voice_ordering_v1",
+      languageProfile,
       environment: "development",
 
       configuration,
@@ -163,6 +210,7 @@ describe("Runtime contract", () => {
 
         provider: "unknown-provider",
         runtimeProfile: "voice_ordering_v1",
+        languageProfile,
         environment: "production",
 
         configuration: {},
@@ -184,6 +232,7 @@ describe("Runtime contract boundary invariants", () => {
       agentTypeVersion: 1,
       provider: "gemini",
       runtimeProfile: "voice_ordering_v1",
+      languageProfile,
       environment: "production",
       configuration: {
         business_name: "Boundary Restaurant",
@@ -224,6 +273,7 @@ describe("Runtime contract boundary invariants", () => {
       agentTypeVersion: 1,
       provider: "gemini",
       runtimeProfile: "voice_ordering_v1",
+      languageProfile,
       environment: "production",
       configuration,
       capabilities: [...capabilities],
@@ -251,6 +301,7 @@ describe("Runtime contract boundary invariants", () => {
       agentTypeVersion: 1,
       provider: "gemini",
       runtimeProfile: "voice_ordering_v1",
+      languageProfile,
       environment: "production",
       configuration: {
         business_name: "Boundary Restaurant",
@@ -284,6 +335,7 @@ describe("Runtime contract version policy", () => {
       agentTypeVersion: 1,
       provider: "gemini",
       runtimeProfile: "voice_ordering_v1",
+      languageProfile,
       environment: "production",
       configuration: {
         business_name: "Version Policy Restaurant",
@@ -345,6 +397,7 @@ describe("Runtime contract structural validation", () => {
       agentTypeVersion: 1,
       provider: "gemini",
       runtimeProfile: "voice_ordering_v1",
+      languageProfile,
       environment: "production",
       configuration: {
         business_name: "Test Restaurant",
@@ -376,6 +429,7 @@ describe("Runtime contract structural validation", () => {
       agentTypeVersion: 1,
       provider: "gemini",
       runtimeProfile: "voice_ordering_v1",
+      languageProfile,
       environment: "production",
       configuration: {
         business_name: "Test Restaurant",
@@ -403,6 +457,7 @@ describe("Runtime contract structural validation", () => {
       agentTypeVersion: 1,
       provider: "gemini",
       runtimeProfile: "voice_ordering_v1",
+      languageProfile,
       environment: "production",
       configuration: {
         business_name: "Test Restaurant",

@@ -29,6 +29,13 @@ function createValidContract(
 
     provider: "gemini",
     runtimeProfile: "voice_ordering_v1",
+    languageProfile: {
+  language: "ur",
+  locale: "ur-PK",
+  dialect: "pakistani",
+  script: "latin",
+  normalization: "roman_urdu",
+},
 
     configuration: {
       business_name: "Test Restaurant",

@@ -10,8 +10,14 @@ import {
 import {
   createAgentRevision,
   getAgentRevision,
+  getAgentRevisionById,
   listAgentRevisions,
 } from "../../../src/control-plane/agents/revision-service";
+import {
+  createVoiceProfile,
+  updateVoiceProfile,
+} from "../../../src/control-plane/agents/voice-profile-service";
+
 
 const validConfiguration = {
   business_name: "Revision Restaurant",
@@ -22,6 +28,241 @@ beforeAll(async () => {
   await runPostgresMigrations();
 });
 describe("Agent revisions database", () => {
+    it("snapshots a voice profile into the revision and preserves the snapshot", async () => {
+    const organizationResult =
+      await db.query(
+        `
+          INSERT INTO organizations (
+            name,
+            slug,
+            industry
+          )
+          VALUES ($1, $2, $3)
+          RETURNING id
+        `,
+        [
+          `Revision Voice Profile ${Date.now()}`,
+          `revision-voice-profile-${Date.now()}-${Math.random()
+            .toString(36)
+            .slice(2, 8)}`,
+          "voice-ai",
+        ]
+      );
+
+    const organizationId =
+      organizationResult.rows[0].id;
+
+    try {
+      const agent =
+        await createAgent({
+          organizationId,
+          agentTypeKey:
+            "restaurant_order",
+          agentTypeVersion: 1,
+          name:
+            "Revision Voice Profile Agent",
+          configuration: {
+            business_name:
+              "Revision Voice Restaurant",
+            language:
+              "roman_urdu",
+            voice:
+              "Kore",
+          },
+        });
+
+      const voiceProfile =
+        await createVoiceProfile({
+          organizationId,
+          name:
+            "Pakistani Warm Voice",
+          language:
+            "ur",
+          locale:
+            "ur-PK",
+          dialect:
+            "pakistani",
+          script:
+            "latin",
+          normalization:
+            "roman_urdu",
+          voice:
+            "female_1",
+          style:
+            "warm",
+          speed:
+            0.95,
+        });
+
+      const revision =
+        await createAgentRevision(
+          agent,
+          null,
+          voiceProfile
+        );
+
+      expect(
+        revision.voiceProfile
+      ).toEqual({
+        id: voiceProfile.id,
+        name:
+          "Pakistani Warm Voice",
+        language:
+          "ur",
+        locale:
+          "ur-PK",
+        dialect:
+          "pakistani",
+        script:
+          "latin",
+        normalization:
+          "roman_urdu",
+        voice:
+          "female_1",
+        style:
+          "warm",
+        speed:
+          0.95,
+      });
+
+      await updateVoiceProfile(
+        organizationId,
+        voiceProfile.id,
+        {
+          name:
+            "Updated Voice",
+          voice:
+            "voice_2",
+          style:
+            "professional",
+          speed:
+            1.1,
+        }
+      );
+
+      const persistedRevision =
+        await getAgentRevisionById(
+          organizationId,
+          agent.id,
+          revision.id
+        );
+
+      expect(
+        persistedRevision
+      ).not.toBeNull();
+
+      expect(
+        persistedRevision!.voiceProfile
+      ).toEqual({
+        id: voiceProfile.id,
+        name:
+          "Pakistani Warm Voice",
+        language:
+          "ur",
+        locale:
+          "ur-PK",
+        dialect:
+          "pakistani",
+        script:
+          "latin",
+        normalization:
+          "roman_urdu",
+        voice:
+          "female_1",
+        style:
+          "warm",
+        speed:
+          0.95,
+      });
+    } finally {
+      await db.query(
+        `
+          DELETE FROM organizations
+          WHERE id = $1
+        `,
+        [organizationId]
+      );
+    }
+  });
+
+
+
+
+  it("returns the stored voice profile snapshot through revision reads", async () => {
+    const organizationResult =
+      await db.query(
+        `
+          INSERT INTO organizations (
+            name,
+            slug,
+            industry
+          )
+          VALUES ($1, $2, $3)
+          RETURNING id
+        `,
+        [
+          `Revision Voice Read ${Date.now()}`,
+          `revision-voice-read-${Date.now()}-${Math.random()
+            .toString(36)
+            .slice(2, 8)}`,
+          "voice-ai",
+        ]
+      );
+
+    const organizationId =
+      organizationResult.rows[0].id;
+
+    try {
+      const agent =
+        await createAgent({
+          organizationId,
+          agentTypeKey: "restaurant_order",
+          agentTypeVersion: 1,
+          name: "Revision Voice Read Agent",
+          configuration: validConfiguration,
+        });
+
+      const profile =
+        await createVoiceProfile({
+          organizationId,
+          name: "Read Model Voice",
+          language: "ur",
+          locale: "ur-PK",
+          dialect: "pakistani",
+          script: "latin",
+          normalization: "roman_urdu",
+          voice: "female_1",
+          style: "warm",
+          speed: 0.95,
+        });
+
+      const revision =
+        await createAgentRevision(
+          agent,
+          null,
+          profile
+        );
+
+      const readRevision =
+        await getAgentRevision(
+          organizationId,
+          agent.id,
+          revision.revisionNumber
+        );
+
+      expect(
+        readRevision?.voiceProfile
+      ).toEqual(
+        revision.voiceProfile
+      );
+    } finally {
+      await db.query(
+        "DELETE FROM organizations WHERE id = $1",
+        [organizationId]
+      );
+    }
+  });
+
   it("creates immutable revision snapshots", async () => {
     const slug = `agent-revision-${Date.now()}`;
 
@@ -72,7 +313,7 @@ describe("Agent revisions database", () => {
         {
           configuration: {
             business_name: "Updated Revision Restaurant",
-            language: "roman_urdu",
+              language: "roman_urdu",
             voice: "Kore",
           },
         }

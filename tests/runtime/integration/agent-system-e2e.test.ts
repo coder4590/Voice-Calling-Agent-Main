@@ -16,7 +16,9 @@ import {
 import {
   createAgentRevision,
 } from "../../../src/control-plane/agents/revision-service";
-
+import {
+  createVoiceProfile,
+} from "../../../src/control-plane/agents/voice-profile-service";
 import {
   checkAgentReadiness,
 } from "../../../src/control-plane/agents/readiness";
@@ -109,10 +111,34 @@ describe("Agent System end-to-end", () => {
           initialReadiness.ready
         ).toBe(true);
 
+        const voiceProfile =
+          await createVoiceProfile({
+            organizationId,
+            name:
+              "Agent System E2E Voice",
+            language:
+              "ur",
+            locale:
+              "ur-PK",
+            dialect:
+              "pakistani",
+            script:
+              "latin",
+            normalization:
+              "roman_urdu",
+            voice:
+              "Kore",
+            style:
+              "warm",
+            speed:
+              1,
+          });
+
         const revision =
           await createAgentRevision(
             agent,
-            null
+            null,
+            voiceProfile
           );
 
         const testExecution =
@@ -203,7 +229,8 @@ describe("Agent System end-to-end", () => {
         const latestRevision =
           await createAgentRevision(
             updatedAgent!,
-            null
+            null,
+            voiceProfile
           );
 
         expect(

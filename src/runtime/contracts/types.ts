@@ -1,9 +1,13 @@
 import type { AgentCapability } from "../../control-plane/agent-types/types";
 import type { DeploymentEnvironment } from "../../control-plane/agents/deployment-service";
 import type { RuntimeProviderKey } from "../providers/types";
-
+import type {
+  ResolvedLanguageProfile,
+} from "../language/types";
 export const RUNTIME_CONTRACT_VERSION = 1 as const;
-
+import {
+  validateLanguageProfile,
+} from "../../control-plane/language/validation";
 export const SUPPORTED_RUNTIME_CONTRACT_VERSIONS =
   [RUNTIME_CONTRACT_VERSION] as const;
 
@@ -23,7 +27,7 @@ export function isRuntimeContractVersionCompatible(
 
 export type RuntimeContract = {
   contractVersion: RuntimeContractVersion;
-
+  languageProfile: ResolvedLanguageProfile;
   deploymentId: string;
   organizationId: string;
   agentId: string;
@@ -49,6 +53,13 @@ export function isRuntimeContract(
   }
 
   const contract = value as Record<string, unknown>;
+    try {
+    validateLanguageProfile(
+      contract.languageProfile as any
+    );
+  } catch {
+    return false;
+  }
 
   return (
     SUPPORTED_RUNTIME_CONTRACT_VERSIONS.includes(

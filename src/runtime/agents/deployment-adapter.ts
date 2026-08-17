@@ -99,8 +99,8 @@ export function deploymentToRuntimeAgent(
   const businessName =
     contract.configuration.business_name;
 
-  const language =
-    contract.configuration.language;
+  const languageProfile =
+    contract.languageProfile;
 
   const voice =
     contract.configuration.voice;
@@ -132,11 +132,12 @@ export function deploymentToRuntimeAgent(
   }
 
   if (
-    typeof language !== "string" ||
-    !language.trim()
+    !languageProfile ||
+    typeof languageProfile.language !== "string" ||
+    !languageProfile.language.trim()
   ) {
     throw new Error(
-      "Runtime deployment configuration is missing language"
+      "Runtime contract language profile is missing language"
     );
   }
 
@@ -187,7 +188,10 @@ export function deploymentToRuntimeAgent(
 
     voiceName: voice.trim(),
 
-    language: language.trim(),
+      language:
+  typeof contract.configuration.language === "string"
+    ? contract.configuration.language.trim()
+    : "roman_urdu",
 
     businessName: businessName.trim(),
 

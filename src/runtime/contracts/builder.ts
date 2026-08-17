@@ -4,9 +4,13 @@ import {
   RUNTIME_CONTRACT_VERSION,
   type RuntimeContract,
 } from "./types";
+import type {
+  ResolvedLanguageProfile,
+} from "../language/types";
 import type { RuntimeProviderKey } from "../providers/types";
 
 export type RuntimeContractInput = {
+
   deploymentId: string;
   organizationId: string;
   agentId: string;
@@ -19,6 +23,8 @@ export type RuntimeContractInput = {
 
   provider: string;
   runtimeProfile: string;
+
+  languageProfile: ResolvedLanguageProfile;
 
   configuration: Record<string, unknown>;
   capabilities: AgentCapability[];
@@ -48,6 +54,10 @@ export function buildRuntimeContract(
 
     provider: input.provider,
     runtimeProfile: input.runtimeProfile,
+
+    languageProfile: {
+      ...input.languageProfile,
+    },
 
     configuration: {
       ...input.configuration,

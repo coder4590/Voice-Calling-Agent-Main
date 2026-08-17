@@ -2,7 +2,12 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "../../../src/db/postgres/client";
 import { runPostgresMigrations } from "../../../src/db/postgres/migrator";
 import { createAgent } from "../../../src/control-plane/agents/service";
-import { createAgentRevision } from "../../../src/control-plane/agents/revision-service";
+import {
+  createAgentRevision,
+} from "../../../src/control-plane/agents/revision-service";
+import {
+  createVoiceProfile,
+} from "../../../src/control-plane/agents/voice-profile-service";
 import {
   createAgentDeployment,
   updateAgentDeploymentStatus,
@@ -31,7 +36,26 @@ async function createTestDeployment(
     configuration: validConfiguration,
   });
 
-  const revision = await createAgentRevision(agent, null);
+  const voiceProfile =
+    await createVoiceProfile({
+      organizationId,
+      name: "Resolver Test Voice",
+      language: "ur",
+      locale: "ur-PK",
+      dialect: "pakistani",
+      script: "latin",
+      normalization: "roman_urdu",
+      voice: "Kore",
+      style: "warm",
+      speed: 1,
+    });
+
+  const revision =
+    await createAgentRevision(
+      agent,
+      null,
+      voiceProfile
+    );
 
   const deployment = await createAgentDeployment(revision, {
     environment: "production",
@@ -94,6 +118,15 @@ describe("Runtime deployment resolver", () => {
         organizationId
       );
       expect(context.agentId).toBe(deployment.agentId);
+              expect(
+          context.languageProfile
+        ).toEqual({
+          language: "ur",
+          locale: "ur-PK",
+          dialect: "pakistani",
+          script: "latin",
+          normalization: "roman_urdu",
+        });
       expect(context.revisionId).toBe(revision.id);
       expect(context.provider).toBe("gemini");
       expect(context.runtimeProfile).toBe(

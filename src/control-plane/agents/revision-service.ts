@@ -2,6 +2,22 @@ import { db } from "../../db/postgres/client";
 import { findAgentType } from "../agent-types/service";
 import type { AgentCapability } from "../agent-types/types";
 import type { Agent } from "./types";
+import type { VoiceProfile } from "./voice-profile-service";
+
+export type VoiceProfileSnapshot = {
+  id: string;
+  name: string;
+
+  language: string;
+  locale: string;
+  dialect: string;
+  script: string;
+  normalization: string;
+
+  voice: string;
+  style: string | null;
+  speed: number;
+};
 
 export type AgentRevision = {
   id: string;
@@ -17,6 +33,8 @@ export type AgentRevision = {
   configuration: Record<string, unknown>;
   capabilities: AgentCapability[];
   runtimeProfile: string;
+
+  voiceProfile: VoiceProfileSnapshot | null;
 
   createdBy: string | null;
   createdAt: Date;
@@ -39,6 +57,26 @@ function mapRevision(row: any): AgentRevision {
 
     runtimeProfile: row.runtime_profile,
 
+    voiceProfile:
+      row.voice_profile &&
+      typeof row.voice_profile === "object" &&
+      !Array.isArray(row.voice_profile) &&
+      Object.keys(row.voice_profile).length > 0
+        ? {
+            id: row.voice_profile.id,
+            name: row.voice_profile.name,
+            language: row.voice_profile.language,
+            locale: row.voice_profile.locale,
+            dialect: row.voice_profile.dialect,
+            script: row.voice_profile.script,
+            normalization:
+              row.voice_profile.normalization,
+            voice: row.voice_profile.voice,
+            style: row.voice_profile.style ?? null,
+            speed: Number(row.voice_profile.speed),
+          }
+        : null,
+
     createdBy: row.created_by,
     createdAt: row.created_at,
   };
@@ -46,7 +84,8 @@ function mapRevision(row: any): AgentRevision {
 
 export async function createAgentRevision(
   agent: Agent,
-  createdBy?: string | null
+  createdBy?: string | null,
+  voiceProfile?: VoiceProfile | null
 ): Promise<AgentRevision> {
   const agentType = findAgentType(
     agent.agentTypeKey,
@@ -85,6 +124,7 @@ export async function createAgentRevision(
         configuration,
         capabilities,
         runtime_profile,
+        voice_profile,
         created_by
       )
       VALUES (
@@ -97,7 +137,8 @@ export async function createAgentRevision(
         $7,
         $8,
         $9,
-        $10
+        $10,
+        $11
       )
       RETURNING *
     `,
@@ -111,6 +152,23 @@ export async function createAgentRevision(
       JSON.stringify(agent.configuration),
       JSON.stringify(agentType.capabilities),
       agentType.runtimeProfile,
+      JSON.stringify(
+        voiceProfile
+          ? {
+              id: voiceProfile.id,
+              name: voiceProfile.name,
+              language: voiceProfile.language,
+              locale: voiceProfile.locale,
+              dialect: voiceProfile.dialect,
+              script: voiceProfile.script,
+              normalization:
+                voiceProfile.normalization,
+              voice: voiceProfile.voice,
+              style: voiceProfile.style,
+              speed: voiceProfile.speed,
+            }
+          : {}
+      ),
       createdBy ?? null,
     ]
   );

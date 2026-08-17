@@ -37,6 +37,7 @@ function createRevision() {
     runtimeProfile: "voice_ordering_v1",
     createdBy: null,
     createdAt: new Date(),
+    voiceProfile: null,
   };
 }
 

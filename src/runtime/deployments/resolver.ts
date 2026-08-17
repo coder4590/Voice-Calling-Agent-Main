@@ -1,20 +1,31 @@
 import {
   getAgentDeployment,
 } from "../../control-plane/agents/deployment-service";
-import { validateAgentDeployment } from "../../control-plane/agents/deployment-validation";
+import {
+  getAgentRevisionById,
+} from "../../control-plane/agents/revision-service";
+import {
+  validateAgentDeployment,
+} from "../../control-plane/agents/deployment-validation";
 import {
   buildRuntimeContract,
 } from "../contracts/builder";
-import type { RuntimeContract } from "../contracts/types";
+import {
+  resolveLanguageProfile,
+} from "../language/gateway";
+import type {
+  RuntimeContract,
+} from "../contracts/types";
 
 export async function resolveRuntimeDeployment(
   organizationId: string,
   deploymentId: string
 ): Promise<RuntimeContract> {
-  const deployment = await getAgentDeployment(
-    organizationId,
-    deploymentId
-  );
+  const deployment =
+    await getAgentDeployment(
+      organizationId,
+      deploymentId
+    );
 
   if (!deployment) {
     throw new Error(
@@ -22,7 +33,10 @@ export async function resolveRuntimeDeployment(
     );
   }
 
-  if (deployment.organizationId !== organizationId) {
+  if (
+    deployment.organizationId !==
+    organizationId
+  ) {
     throw new Error(
       `Deployment organization mismatch: ${deploymentId}`
     );
@@ -48,18 +62,62 @@ export async function resolveRuntimeDeployment(
     );
   }
 
+  const revision =
+    await getAgentRevisionById(
+      organizationId,
+      deployment.agentId,
+      deployment.revisionId
+    );
+
+  if (!revision) {
+    throw new Error(
+      `Deployment revision not found: ${deployment.revisionId}`
+    );
+  }
+
+  if (!revision.voiceProfile) {
+    throw new Error(
+      `Deployment revision has no voice profile snapshot: ${revision.id}`
+    );
+  }
+
+  const languageProfile =
+    resolveLanguageProfile({
+      language:
+        revision.voiceProfile
+          .language as never,
+      locale:
+        revision.voiceProfile
+          .locale as never,
+      dialect:
+        revision.voiceProfile
+          .dialect as never,
+      script:
+        revision.voiceProfile
+          .script as never,
+      normalization:
+        revision.voiceProfile
+          .normalization as never,
+    });
+
   return buildRuntimeContract({
     deploymentId: deployment.id,
-    organizationId: deployment.organizationId,
+    organizationId:
+      deployment.organizationId,
     agentId: deployment.agentId,
     revisionId: deployment.revisionId,
 
-    agentTypeKey: deployment.agentTypeKey,
-    agentTypeVersion: deployment.agentTypeVersion,
+    agentTypeKey:
+      deployment.agentTypeKey,
+    agentTypeVersion:
+      deployment.agentTypeVersion,
 
     provider: deployment.provider,
-    runtimeProfile: deployment.runtimeProfile,
+    runtimeProfile:
+      deployment.runtimeProfile,
     environment: deployment.environment,
+
+    languageProfile,
 
     configuration: {
       ...deployment.configuration,
