@@ -4,8 +4,25 @@ import type { RuntimeProviderKey } from "../providers/types";
 
 export const RUNTIME_CONTRACT_VERSION = 1 as const;
 
+export const SUPPORTED_RUNTIME_CONTRACT_VERSIONS =
+  [RUNTIME_CONTRACT_VERSION] as const;
+
+export type RuntimeContractVersion =
+  (typeof SUPPORTED_RUNTIME_CONTRACT_VERSIONS)[number];
+
+export function isRuntimeContractVersionCompatible(
+  version: number
+): boolean {
+  return (
+    Number.isInteger(version) &&
+    SUPPORTED_RUNTIME_CONTRACT_VERSIONS.includes(
+      version as RuntimeContractVersion
+    )
+  );
+}
+
 export type RuntimeContract = {
-  contractVersion: typeof RUNTIME_CONTRACT_VERSION;
+  contractVersion: RuntimeContractVersion;
 
   deploymentId: string;
   organizationId: string;
@@ -23,3 +40,42 @@ export type RuntimeContract = {
   configuration: Record<string, unknown>;
   capabilities: AgentCapability[];
 };
+
+export function isRuntimeContract(
+  value: unknown
+): value is RuntimeContract {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+
+  const contract = value as Record<string, unknown>;
+
+  return (
+    SUPPORTED_RUNTIME_CONTRACT_VERSIONS.includes(
+      contract.contractVersion as RuntimeContractVersion
+    ) &&
+    typeof contract.deploymentId === "string" &&
+    contract.deploymentId.trim() !== "" &&
+    typeof contract.organizationId === "string" &&
+    contract.organizationId.trim() !== "" &&
+    typeof contract.agentId === "string" &&
+    contract.agentId.trim() !== "" &&
+    typeof contract.revisionId === "string" &&
+    contract.revisionId.trim() !== "" &&
+    typeof contract.agentTypeKey === "string" &&
+    contract.agentTypeKey.trim() !== "" &&
+    typeof contract.agentTypeVersion === "number" &&
+    Number.isInteger(contract.agentTypeVersion) &&
+    contract.agentTypeVersion > 0 &&
+    typeof contract.environment === "string" &&
+    contract.environment.trim() !== "" &&
+    typeof contract.provider === "string" &&
+    contract.provider.trim() !== "" &&
+    typeof contract.runtimeProfile === "string" &&
+    contract.runtimeProfile.trim() !== "" &&
+    !!contract.configuration &&
+    typeof contract.configuration === "object" &&
+    !Array.isArray(contract.configuration) &&
+    Array.isArray(contract.capabilities)
+  );
+}

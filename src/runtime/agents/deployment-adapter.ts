@@ -75,6 +75,27 @@ export function deploymentToRuntimeAgent(
     );
   }
 
+  if (
+    deployment.capabilities.length !==
+    contract.capabilities.length ||
+    deployment.capabilities.some(
+      (capability) =>
+        !contract.capabilities.includes(
+          capability as AgentCapability
+        )
+    ) ||
+    contract.capabilities.some(
+      (capability) =>
+        !deployment.capabilities.includes(
+          capability
+        )
+    )
+  ) {
+    throw new Error(
+      "Deployment/runtime contract capability mismatch"
+    );
+  }
+
   const businessName =
     contract.configuration.business_name;
 
@@ -84,8 +105,22 @@ export function deploymentToRuntimeAgent(
   const voice =
     contract.configuration.voice;
 
-  const rawBusinessDescription =
-    contract.configuration.business_description;
+  const optionalConfiguration = {
+    businessDescription:
+      contract.configuration.business_description,
+    businessTagline:
+      contract.configuration.business_tagline,
+    businessAlias:
+      contract.configuration.business_alias,
+    behaviorTone:
+      contract.configuration.behavior_tone,
+    behaviorResponseLength:
+      contract.configuration.behavior_response_length,
+    behaviorConfirmationStyle:
+      contract.configuration.behavior_confirmation_style,
+    greetingText:
+      contract.configuration.greeting_text,
+  };
 
   if (
     typeof businessName !== "string" ||
@@ -114,24 +149,20 @@ export function deploymentToRuntimeAgent(
     );
   }
 
-  let businessDescription:
-    | string
-    | undefined;
-
-  if (
-    rawBusinessDescription !== undefined
+  for (
+    const [field, value] of Object.entries(
+      optionalConfiguration
+    )
   ) {
     if (
-      typeof rawBusinessDescription !==
-      "string"
+      value !== undefined &&
+      value !== null &&
+      typeof value !== "string"
     ) {
       throw new Error(
-        "Runtime deployment configuration has invalid business_description"
+        `Runtime deployment configuration has invalid ${field}`
       );
     }
-
-    businessDescription =
-      rawBusinessDescription;
   }
 
   const runtimeAgent: RuntimeAgent = {
@@ -148,23 +179,43 @@ export function deploymentToRuntimeAgent(
 
     name: deployment.agentName,
 
-    voiceName: voice,
+    voiceName: voice.trim(),
 
-    language,
+    language: language.trim(),
 
-    businessName,
+    businessName: businessName.trim(),
 
     status: "active",
 
-    capabilities:
-      deployment.capabilities as AgentCapability[],
+    capabilities: [
+      ...contract.capabilities,
+    ],
   };
 
-  if (
-    businessDescription !== undefined
+  const runtimeFieldMappings = [
+    ["businessDescription", "businessDescription"],
+    ["businessTagline", "businessTagline"],
+    ["businessAlias", "businessAlias"],
+    ["behaviorTone", "behaviorTone"],
+    ["behaviorResponseLength", "behaviorResponseLength"],
+    ["behaviorConfirmationStyle", "behaviorConfirmationStyle"],
+    ["greetingText", "greetingText"],
+  ] as const;
+
+  for (
+    const [sourceKey, runtimeKey] of runtimeFieldMappings
   ) {
-    runtimeAgent.businessDescription =
-      businessDescription;
+    const value =
+      optionalConfiguration[sourceKey];
+
+    if (
+      typeof value === "string" &&
+      value.trim() !== ""
+    ) {
+      (runtimeAgent as Record<string, unknown>)[
+        runtimeKey
+      ] = value.trim();
+    }
   }
 
   return runtimeAgent;

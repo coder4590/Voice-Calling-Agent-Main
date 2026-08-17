@@ -40,6 +40,14 @@ const configuration = {
   business_name: "Adapter Restaurant",
   business_description:
     "A restaurant used for runtime adapter testing.",
+  business_tagline:
+    "Freshly prepared for every customer.",
+  business_alias: "Adapter Kitchen",
+  behavior_tone: "warm",
+  behavior_response_length: "concise",
+  behavior_confirmation_style: "standard",
+  greeting_text:
+    "Assalam-o-Alaikum, Adapter Restaurant mein khush-amdeed!",
   language: "roman_urdu",
   voice: "Kore",
 };
@@ -179,6 +187,34 @@ describe("Deployment runtime adapter", () => {
       );
 
       expect(
+        runtimeAgent.businessTagline
+      ).toBe(
+        "Freshly prepared for every customer."
+      );
+
+      expect(
+        runtimeAgent.businessAlias
+      ).toBe("Adapter Kitchen");
+
+      expect(
+        runtimeAgent.behaviorTone
+      ).toBe("warm");
+
+      expect(
+        runtimeAgent.behaviorResponseLength
+      ).toBe("concise");
+
+      expect(
+        runtimeAgent.behaviorConfirmationStyle
+      ).toBe("standard");
+
+      expect(
+        runtimeAgent.greetingText
+      ).toBe(
+        "Assalam-o-Alaikum, Adapter Restaurant mein khush-amdeed!"
+      );
+
+      expect(
         runtimeAgent.language
       ).toBe("roman_urdu");
 
@@ -189,6 +225,12 @@ describe("Deployment runtime adapter", () => {
       expect(
         runtimeAgent.status
       ).toBe("active");
+
+      expect(
+        runtimeAgent.capabilities
+      ).toEqual(
+        contract.capabilities
+      );
 
       expect(
         runtimeAgent.capabilities
@@ -258,6 +300,357 @@ describe("Deployment runtime adapter", () => {
         )
       ).toThrow(
         "Deployment/runtime contract identity mismatch: deployment"
+      );
+    } finally {
+      await db.query(
+        "DELETE FROM organizations WHERE id = $1",
+        [organizationId]
+      );
+    }
+  });
+
+  it("rejects an organization identity mismatch", async () => {
+    const slug = `runtime-adapter-org-mismatch-${Date.now()}`;
+
+    const organizationResult = await db.query(
+      `
+      INSERT INTO organizations (
+        name,
+        slug,
+        industry
+      )
+      VALUES ($1, $2, $3)
+      RETURNING id
+      `,
+      [
+        "Runtime Adapter Organization Mismatch",
+        slug,
+        "voice-ai",
+      ]
+    );
+
+    const organizationId = organizationResult.rows[0].id;
+
+    try {
+      const { deployment } =
+        await createActiveDeployment(
+          organizationId
+        );
+
+      const resolved =
+        await resolveRuntimeDeployment(
+          organizationId,
+          deployment.id
+        );
+
+      const contract =
+        buildRuntimeContract({
+          ...resolved,
+          organizationId:
+            "00000000-0000-0000-0000-000000000001",
+          provider: resolved.provider,
+        });
+
+      expect(() =>
+        deploymentToRuntimeAgent(
+          deployment,
+          contract
+        )
+      ).toThrow(
+        "Deployment/runtime contract identity mismatch: organization"
+      );
+    } finally {
+      await db.query(
+        "DELETE FROM organizations WHERE id = $1",
+        [organizationId]
+      );
+    }
+  });
+
+  it("rejects an Agent identity mismatch", async () => {
+    const slug = `runtime-adapter-agent-mismatch-${Date.now()}`;
+
+    const organizationResult = await db.query(
+      `
+      INSERT INTO organizations (
+        name,
+        slug,
+        industry
+      )
+      VALUES ($1, $2, $3)
+      RETURNING id
+      `,
+      [
+        "Runtime Adapter Agent Mismatch",
+        slug,
+        "voice-ai",
+      ]
+    );
+
+    const organizationId = organizationResult.rows[0].id;
+
+    try {
+      const { deployment } =
+        await createActiveDeployment(
+          organizationId
+        );
+
+      const resolved =
+        await resolveRuntimeDeployment(
+          organizationId,
+          deployment.id
+        );
+
+      const contract =
+        buildRuntimeContract({
+          ...resolved,
+          agentId:
+            "00000000-0000-0000-0000-000000000001",
+          provider: resolved.provider,
+        });
+
+      expect(() =>
+        deploymentToRuntimeAgent(
+          deployment,
+          contract
+        )
+      ).toThrow(
+        "Deployment/runtime contract identity mismatch: agent"
+      );
+    } finally {
+      await db.query(
+        "DELETE FROM organizations WHERE id = $1",
+        [organizationId]
+      );
+    }
+  });
+
+  it("rejects a revision identity mismatch", async () => {
+    const slug = `runtime-adapter-revision-mismatch-${Date.now()}`;
+
+    const organizationResult = await db.query(
+      `
+      INSERT INTO organizations (
+        name,
+        slug,
+        industry
+      )
+      VALUES ($1, $2, $3)
+      RETURNING id
+      `,
+      [
+        "Runtime Adapter Revision Mismatch",
+        slug,
+        "voice-ai",
+      ]
+    );
+
+    const organizationId = organizationResult.rows[0].id;
+
+    try {
+      const { deployment } =
+        await createActiveDeployment(
+          organizationId
+        );
+
+      const resolved =
+        await resolveRuntimeDeployment(
+          organizationId,
+          deployment.id
+        );
+
+      const contract =
+        buildRuntimeContract({
+          ...resolved,
+          revisionId:
+            "00000000-0000-0000-0000-000000000001",
+          provider: resolved.provider,
+        });
+
+      expect(() =>
+        deploymentToRuntimeAgent(
+          deployment,
+          contract
+        )
+      ).toThrow(
+        "Deployment/runtime contract identity mismatch: revision"
+      );
+    } finally {
+      await db.query(
+        "DELETE FROM organizations WHERE id = $1",
+        [organizationId]
+      );
+    }
+  });
+
+  it("rejects an Agent Type identity mismatch", async () => {
+    const slug = `runtime-adapter-type-mismatch-${Date.now()}`;
+
+    const organizationResult = await db.query(
+      `
+      INSERT INTO organizations (
+        name,
+        slug,
+        industry
+      )
+      VALUES ($1, $2, $3)
+      RETURNING id
+      `,
+      [
+        "Runtime Adapter Type Mismatch",
+        slug,
+        "voice-ai",
+      ]
+    );
+
+    const organizationId = organizationResult.rows[0].id;
+
+    try {
+      const { deployment } =
+        await createActiveDeployment(
+          organizationId
+        );
+
+      const resolved =
+        await resolveRuntimeDeployment(
+          organizationId,
+          deployment.id
+        );
+
+      const contract =
+        buildRuntimeContract({
+          ...resolved,
+          agentTypeVersion: 999,
+          provider: resolved.provider,
+        });
+
+      expect(() =>
+        deploymentToRuntimeAgent(
+          deployment,
+          contract
+        )
+      ).toThrow(
+        "Deployment/runtime contract agent type mismatch"
+      );
+    } finally {
+      await db.query(
+        "DELETE FROM organizations WHERE id = $1",
+        [organizationId]
+      );
+    }
+  });
+
+  it("rejects a deployment/runtime contract capability mismatch", async () => {
+    const slug = `runtime-adapter-capability-mismatch-${Date.now()}`;
+
+    const organizationResult = await db.query(
+      `
+      INSERT INTO organizations (
+        name,
+        slug,
+        industry
+      )
+      VALUES ($1, $2, $3)
+      RETURNING id
+      `,
+      [
+        "Runtime Adapter Capability Mismatch",
+        slug,
+        "voice-ai",
+      ]
+    );
+
+    const organizationId =
+      organizationResult.rows[0].id;
+
+    try {
+      const { deployment } =
+        await createActiveDeployment(
+          organizationId
+        );
+
+      const resolved =
+        await resolveRuntimeDeployment(
+          organizationId,
+          deployment.id
+        );
+
+      const contract =
+        buildRuntimeContract({
+          ...resolved,
+          capabilities: ["menu.read"],
+          provider: resolved.provider,
+        });
+
+      expect(() =>
+        deploymentToRuntimeAgent(
+          deployment,
+          contract
+        )
+      ).toThrow(
+        "Deployment/runtime contract capability mismatch"
+      );
+    } finally {
+      await db.query(
+        "DELETE FROM organizations WHERE id = $1",
+        [organizationId]
+      );
+    }
+  });
+
+  it("isolates RuntimeAgent capabilities from the runtime contract snapshot", async () => {
+    const slug = `runtime-adapter-contract-isolation-${Date.now()}`;
+
+    const organizationResult = await db.query(
+      `
+      INSERT INTO organizations (
+        name,
+        slug,
+        industry
+      )
+      VALUES ($1, $2, $3)
+      RETURNING id
+      `,
+      [
+        "Runtime Adapter Contract Isolation",
+        slug,
+        "voice-ai",
+      ]
+    );
+
+    const organizationId =
+      organizationResult.rows[0].id;
+
+    try {
+      const { deployment } =
+        await createActiveDeployment(
+          organizationId
+        );
+
+      const resolved =
+        await resolveRuntimeDeployment(
+          organizationId,
+          deployment.id
+        );
+
+      const contract =
+        buildRuntimeContract({
+          ...resolved,
+          provider: resolved.provider,
+        });
+
+      const runtimeAgent =
+        deploymentToRuntimeAgent(
+          deployment,
+          contract
+        );
+
+      runtimeAgent.capabilities.push(
+        "menu.read"
+      );
+
+      expect(contract.capabilities).toEqual(
+        deployment.capabilities
       );
     } finally {
       await db.query(

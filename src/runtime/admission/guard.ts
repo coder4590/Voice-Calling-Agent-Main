@@ -1,5 +1,5 @@
 import {
-  RUNTIME_CONTRACT_VERSION,
+  isRuntimeContractVersionCompatible,
   type RuntimeContract,
 } from "../contracts/types";
 import {
@@ -38,8 +38,9 @@ export function validateRuntimeAdmission(
   const issues: RuntimeAdmissionIssue[] = [];
 
   if (
-    contract.contractVersion !==
-    RUNTIME_CONTRACT_VERSION
+    !isRuntimeContractVersionCompatible(
+      contract.contractVersion
+    )
   ) {
     issues.push({
       code: "UNSUPPORTED_CONTRACT_VERSION",

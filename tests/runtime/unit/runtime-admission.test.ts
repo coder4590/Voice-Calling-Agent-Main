@@ -56,6 +56,51 @@ describe("Runtime admission", () => {
     expect(result.issues).toEqual([]);
   });
 
+  it("accumulates multiple admission failures", () => {
+    const result =
+      validateRuntimeAdmission(
+        createValidContract({
+          contractVersion:
+            999 as RuntimeContract["contractVersion"],
+          deploymentId: "   ",
+          organizationId: "   ",
+          agentId: "   ",
+          revisionId: "   ",
+          agentTypeKey: "   ",
+          agentTypeVersion: 0,
+          runtimeProfile: "   ",
+          configuration:
+            [] as unknown as Record<string, unknown>,
+          capabilities: [],
+          provider:
+            "unknown-provider" as RuntimeContract["provider"],
+        })
+      );
+
+    expect(result.admitted).toBe(false);
+
+    const issueCodes =
+      result.issues.map(
+        (issue) => issue.code
+      );
+
+    expect(issueCodes).toEqual(
+      expect.arrayContaining([
+        "UNSUPPORTED_CONTRACT_VERSION",
+        "DEPLOYMENT_ID_MISSING",
+        "ORGANIZATION_ID_MISSING",
+        "AGENT_ID_MISSING",
+        "REVISION_ID_MISSING",
+        "AGENT_TYPE_MISSING",
+        "AGENT_TYPE_VERSION_INVALID",
+        "RUNTIME_PROFILE_MISSING",
+        "CONFIGURATION_MISSING",
+        "CAPABILITIES_MISSING",
+        "PROVIDER_NOT_FOUND",
+      ])
+    );
+  });
+
   it("rejects an unsupported contract version", () => {
     const result =
       validateRuntimeAdmission(
@@ -73,6 +118,22 @@ describe("Runtime admission", () => {
           "UNSUPPORTED_CONTRACT_VERSION"
       )
     ).toBe(true);
+  });
+
+  it("assertRuntimeAdmission exposes failure codes without contract payload", () => {
+    expect(() =>
+      assertRuntimeAdmission(
+        createValidContract({
+          organizationId: " ",
+          configuration: {
+            business_name:
+              "SECRET_SHOULD_NOT_APPEAR",
+          },
+        })
+      )
+    ).toThrow(
+      "Runtime admission denied: ORGANIZATION_ID_MISSING"
+    );
   });
 
   it("rejects an invalid agent type version", () => {

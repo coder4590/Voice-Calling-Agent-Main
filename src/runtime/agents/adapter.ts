@@ -14,6 +14,14 @@ export type RuntimeAgent = {
 
   businessName: string;
   businessDescription?: string;
+  businessTagline?: string;
+  businessAlias?: string;
+
+  behaviorTone?: string;
+  behaviorResponseLength?: string;
+  behaviorConfirmationStyle?: string;
+
+  greetingText?: string;
 
   status: Agent["status"];
   capabilities: AgentCapability[];

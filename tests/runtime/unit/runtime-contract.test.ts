@@ -5,6 +5,9 @@ import {
 import type { AgentCapability } from "../../../src/control-plane/agent-types/types";
 import {
   RUNTIME_CONTRACT_VERSION,
+  SUPPORTED_RUNTIME_CONTRACT_VERSIONS,
+  isRuntimeContract,
+  isRuntimeContractVersionCompatible,
 } from "../../../src/runtime/contracts/types";
 
 describe("Runtime contract", () => {
@@ -260,5 +263,160 @@ describe("Runtime contract boundary invariants", () => {
     expect(contract.contractVersion).toBe(
       RUNTIME_CONTRACT_VERSION
     );
+  });
+});
+
+
+describe("Runtime contract version policy", () => {
+  it("declares the current version as supported", () => {
+    expect(
+      SUPPORTED_RUNTIME_CONTRACT_VERSIONS
+    ).toContain(RUNTIME_CONTRACT_VERSION);
+  });
+
+  it("declares the current builder version as the current protocol version", () => {
+    const contract = buildRuntimeContract({
+      deploymentId: "deployment-version-policy-1",
+      organizationId: "organization-version-policy-1",
+      agentId: "agent-version-policy-1",
+      revisionId: "revision-version-policy-1",
+      agentTypeKey: "restaurant_order",
+      agentTypeVersion: 1,
+      provider: "gemini",
+      runtimeProfile: "voice_ordering_v1",
+      environment: "production",
+      configuration: {
+        business_name: "Version Policy Restaurant",
+        language: "roman_urdu",
+        voice: "Kore",
+      },
+      capabilities: ["menu.read"],
+    });
+
+    expect(contract.contractVersion).toBe(
+      RUNTIME_CONTRACT_VERSION
+    );
+  });
+});
+
+describe("Runtime contract compatibility", () => {
+  it("accepts the current supported contract version", () => {
+    expect(
+      isRuntimeContractVersionCompatible(
+        RUNTIME_CONTRACT_VERSION
+      )
+    ).toBe(true);
+  });
+
+  it("rejects an unsupported contract version", () => {
+    expect(
+      isRuntimeContractVersionCompatible(999)
+    ).toBe(false);
+  });
+
+  it("rejects a non-integer contract version", () => {
+    expect(
+      isRuntimeContractVersionCompatible(1.5)
+    ).toBe(false);
+  });
+
+  it("keeps compatibility policy aligned with supported versions", () => {
+    for (
+      const version of
+        SUPPORTED_RUNTIME_CONTRACT_VERSIONS
+    ) {
+      expect(
+        isRuntimeContractVersionCompatible(
+          version
+        )
+      ).toBe(true);
+    }
+  });
+});
+
+describe("Runtime contract structural validation", () => {
+  it("accepts the canonical runtime contract shape", () => {
+    const contract = buildRuntimeContract({
+      deploymentId: "deployment-struct-1",
+      organizationId: "organization-struct-1",
+      agentId: "agent-struct-1",
+      revisionId: "revision-struct-1",
+      agentTypeKey: "restaurant_order",
+      agentTypeVersion: 1,
+      provider: "gemini",
+      runtimeProfile: "voice_ordering_v1",
+      environment: "production",
+      configuration: {
+        business_name: "Test Restaurant",
+        language: "roman_urdu",
+        voice: "Kore",
+      },
+      capabilities: ["menu.read"],
+    });
+
+    expect(isRuntimeContract(contract)).toBe(true);
+  });
+
+  it("rejects a malformed runtime contract", () => {
+    expect(
+      isRuntimeContract({
+        contractVersion: RUNTIME_CONTRACT_VERSION,
+        deploymentId: "",
+      })
+    ).toBe(false);
+  });
+
+  it("rejects an invalid agent type version", () => {
+    const contract = buildRuntimeContract({
+      deploymentId: "deployment-struct-2",
+      organizationId: "organization-struct-2",
+      agentId: "agent-struct-2",
+      revisionId: "revision-struct-2",
+      agentTypeKey: "restaurant_order",
+      agentTypeVersion: 1,
+      provider: "gemini",
+      runtimeProfile: "voice_ordering_v1",
+      environment: "production",
+      configuration: {
+        business_name: "Test Restaurant",
+        language: "roman_urdu",
+        voice: "Kore",
+      },
+      capabilities: ["menu.read"],
+    });
+
+    expect(
+      isRuntimeContract({
+        ...contract,
+        agentTypeVersion: 0,
+      })
+    ).toBe(false);
+  });
+
+  it("rejects an array as the configuration payload", () => {
+    const contract = buildRuntimeContract({
+      deploymentId: "deployment-struct-3",
+      organizationId: "organization-struct-3",
+      agentId: "agent-struct-3",
+      revisionId: "revision-struct-3",
+      agentTypeKey: "restaurant_order",
+      agentTypeVersion: 1,
+      provider: "gemini",
+      runtimeProfile: "voice_ordering_v1",
+      environment: "production",
+      configuration: {
+        business_name: "Test Restaurant",
+        language: "roman_urdu",
+        voice: "Kore",
+      },
+      capabilities: ["menu.read"],
+    });
+
+    expect(
+      isRuntimeContract({
+        ...contract,
+        configuration: [],
+      })
+    ).toBe(false);
   });
 });
