@@ -23,9 +23,17 @@ export type RuntimeProviderLanguageCapabilities = {
 const RUNTIME_PROVIDER_LANGUAGE_CAPABILITIES:
   RuntimeProviderLanguageCapabilities[] = [
     {
-      provider: "gemini",
-      profiles: [],
+  provider: "gemini",
+  profiles: [
+    {
+      language: "ur",
+      locale: "ur-PK",
+      dialects: ["pakistani"],
+      scripts: ["latin"],
+      normalizations: ["roman_urdu"],
     },
+  ],
+},
     {
       provider: "devetroon",
       profiles: [],

@@ -6,6 +6,12 @@ import {
   type AuthenticatedRequest,
 } from "../auth/middleware";
 import {
+  createVoiceProfile,
+  getVoiceProfile,
+  listVoiceProfiles,
+  updateVoiceProfile,
+} from "../../control-plane/agents/voice-profile-service";
+import {
   createAgent,
   findAgent,
   listAgents,
@@ -24,7 +30,9 @@ import {
   createTestExecution,
   listTestExecutions,
 } from "../../control-plane/agents/test-execution-service";
-
+import {
+  createVoicePreview,
+} from "../../control-plane/agents/voice-preview-service";
 export const agentsRouter = Router();
 
 agentsRouter.get(
@@ -147,6 +155,96 @@ agentsRouter.post(
       res.status(500).json({
         error: "internal_server_error",
         message: "Failed to create agent",
+      });
+    }
+  }
+);
+agentsRouter.post(
+  "/:agentId/voice-preview",
+  requireAuthentication,
+  requireOrganizationAccess,
+  async (
+    req: AuthenticatedRequest,
+    res
+  ) => {
+    try {
+      const organizationId =
+        req.organization!.id;
+
+      const agentId =
+        req.params.agentId;
+
+      const {
+        revisionId,
+        provider,
+      } = req.body;
+
+      if (
+        typeof revisionId !== "string" ||
+        !revisionId.trim()
+      ) {
+        res.status(400).json({
+          error: "invalid_request",
+          message:
+            "revisionId is required",
+        });
+        return;
+      }
+
+      if (
+        typeof provider !== "string" ||
+        !provider.trim()
+      ) {
+        res.status(400).json({
+          error: "invalid_request",
+          message:
+            "provider is required",
+        });
+        return;
+      }
+
+      const execution =
+        await createVoicePreview(
+          organizationId,
+          agentId,
+          revisionId,
+          provider as any,
+          req.user?.id ?? null
+        );
+
+      res.status(201).json({
+        execution,
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Failed to create voice preview";
+
+      if (
+        message.startsWith(
+          "Revision not found:"
+        ) ||
+        message.startsWith(
+          "Runtime provider is not registered:"
+        ) ||
+        message.startsWith(
+          "Runtime provider is not active:"
+        )
+      ) {
+        res.status(422).json({
+          error:
+            "voice_preview_validation_failed",
+          message,
+        });
+        return;
+      }
+
+      res.status(500).json({
+        error:
+          "internal_server_error",
+        message:
+          "Failed to create voice preview",
       });
     }
   }
@@ -325,6 +423,150 @@ agentsRouter.get(
     }
   }
 );
+agentsRouter.get(
+  "/:agentId/voice-profiles",
+  requireAuthentication,
+  requireOrganizationAccess,
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const organizationId =
+        req.header("x-organization-id")!;
+
+      const agent =
+        await findAgent(
+          organizationId,
+          req.params.agentId
+        );
+
+      if (!agent) {
+        res.status(404).json({
+          error: "not_found",
+          message: "Agent not found",
+        });
+        return;
+      }
+
+      const voiceProfiles =
+        await listVoiceProfiles(
+          organizationId
+        );
+
+      res.json({
+        voiceProfiles,
+      });
+    } catch {
+      res.status(500).json({
+        error: "internal_server_error",
+        message:
+          "Failed to list voice profiles",
+      });
+    }
+  }
+);
+
+agentsRouter.post(
+  "/:agentId/voice-profiles",
+  requireAuthentication,
+  requireOrganizationAccess,
+  requireOrganizationRole([
+    "owner",
+    "admin",
+  ]),
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const organizationId =
+        req.header("x-organization-id")!;
+
+      const agent =
+        await findAgent(
+          organizationId,
+          req.params.agentId
+        );
+
+      if (!agent) {
+        res.status(404).json({
+          error: "not_found",
+          message: "Agent not found",
+        });
+        return;
+      }
+
+      const profile =
+        await createVoiceProfile({
+          ...req.body,
+          organizationId,
+          createdBy:
+            req.user?.id ?? null,
+        });
+
+      res.status(201).json({
+        voiceProfile: profile,
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Failed to create voice profile";
+
+      res.status(400).json({
+        error: "invalid_request",
+        message,
+      });
+    }
+  }
+);
+
+agentsRouter.get(
+  "/:agentId/voice-profiles/:voiceProfileId",
+  requireAuthentication,
+  requireOrganizationAccess,
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const organizationId =
+        req.header("x-organization-id")!;
+
+      const agent =
+        await findAgent(
+          organizationId,
+          req.params.agentId
+        );
+
+      if (!agent) {
+        res.status(404).json({
+          error: "not_found",
+          message: "Agent not found",
+        });
+        return;
+      }
+
+      const voiceProfile =
+        await getVoiceProfile(
+          organizationId,
+          req.params.voiceProfileId
+        );
+
+      if (!voiceProfile) {
+        res.status(404).json({
+          error: "not_found",
+          message:
+            "Voice profile not found",
+        });
+        return;
+      }
+
+      res.json({
+        voiceProfile,
+      });
+    } catch {
+      res.status(500).json({
+        error: "internal_server_error",
+        message:
+          "Failed to get voice profile",
+      });
+    }
+  }
+);
+
 
 agentsRouter.get(
   "/:agentId/audit",

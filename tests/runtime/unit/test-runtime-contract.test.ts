@@ -50,6 +50,8 @@ function createExecution() {
     provider: "gemini",
     runtimeProfile: "voice_ordering_v1",
     status: "pending",
+    purpose: "test",
+
     createdBy: null,
     createdAt: new Date(),
     metadata: {},

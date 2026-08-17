@@ -193,7 +193,7 @@ export function deploymentToRuntimeAgent(
     ? contract.configuration.language.trim()
     : "roman_urdu",
 
-    businessName: businessName.trim(),
+        businessName: businessName.trim(),
 
     status: "active",
 

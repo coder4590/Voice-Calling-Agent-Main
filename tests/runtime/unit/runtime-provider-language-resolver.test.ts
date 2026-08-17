@@ -9,7 +9,7 @@ import {
 } from "../../../src/runtime/providers/language-resolver";
 
 describe("Runtime provider language resolver", () => {
-  it("rejects an undeclared provider language profile", () => {
+  it("accepts the declared Gemini Roman Urdu profile", () => {
     expect(() =>
       resolveProviderLanguage(
         "gemini",
@@ -19,6 +19,21 @@ describe("Runtime provider language resolver", () => {
           dialect: "pakistani",
           script: "latin",
           normalization: "roman_urdu",
+        }
+      )
+    ).not.toThrow();
+  });
+
+  it("rejects an undeclared provider language profile", () => {
+    expect(() =>
+      resolveProviderLanguage(
+        "gemini",
+        {
+          language: "en",
+          locale: "en-PK",
+          dialect: "pakistani",
+          script: "latin",
+          normalization: "none",
         }
       )
     ).toThrow(

@@ -16,6 +16,7 @@ export type TestRuntimeAgent = {
   voiceName: string;
   language: string;
 
+
   businessName: string;
   businessDescription?: string;
   businessTagline?: string;
@@ -170,7 +171,6 @@ export function testExecutionToRuntimeAgent(
       voice,
 
     language,
-
     businessName,
 
     status: "active",

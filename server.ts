@@ -18,7 +18,9 @@ import {
   canAgentUseTool,
   getAllowedRuntimeToolNames,
 } from './src/runtime/agents/capabilities.js';
-
+import {
+  resolveRuntimeContract,
+} from './src/runtime/deployments/runtime-resolver.js';
 import { RESTAURANTS, ALL_RESTAURANTS_MENUS, CHATKHARA_MENU, SUPER_IDEAL_BAKERS_MENU, getItemPrice } from './src/data/menu.js';
 import { AGENTS } from './src/data/agents.js';
 import {
@@ -42,7 +44,7 @@ import {
   isAgentBookedByUser,
 } from './src/db/authStore.js';
 import { Order, OrderItem, CallLog, TranscriptEntry, RestaurantId, TenantSubscription, SubscriptionTier, PaymentGateway } from './src/types.js';
-
+import type { RuntimeContract } from './src/runtime/contracts/types.js';
 dotenv.config();
 
 type RuntimeExecutionIdentity = {
@@ -141,7 +143,8 @@ function getAgentSystemInstruction(
   restaurantId: string = 'super_ideal_bakers',
   runtimeAgent?:
     | ReturnType<typeof toRuntimeAgent>
-    | TestRuntimeAgent
+    | TestRuntimeAgent,
+  runtimeContract?: RuntimeContract
 ){
   const agent = runtimeAgent || AGENTS[agentId] || AGENTS.fatima;
 
@@ -169,8 +172,12 @@ const tenant =
     tenant.name;
 
   const runtimeLanguage =
-    runtimeAgent?.language ||
-    'roman_urdu';
+  runtimeContract?.languageProfile.normalization ===
+  'roman_urdu'
+    ? 'roman_urdu'
+    : runtimeContract?.languageProfile.language ||
+      runtimeAgent?.language ||
+      'roman_urdu';
   const isIspMode = restKey === 'mariam_isp' || tenant.cuisine?.toLowerCase().includes('isp') || tenant.name?.toLowerCase().includes('isp');
 
   const menuList = ALL_RESTAURANTS_MENUS[restKey] || SUPER_IDEAL_BAKERS_MENU || CHATKHARA_MENU;
@@ -1306,7 +1313,9 @@ const restaurantId =
     | ReturnType<typeof toRuntimeAgent>
     | TestRuntimeAgent
     | null = null;
-
+let runtimeContract:
+  | Awaited<ReturnType<typeof resolveRuntimeContract>>
+  | null = null;
   if (
     testExecutionId &&
     deploymentId
@@ -1390,7 +1399,11 @@ const restaurantId =
           organizationId,
           testExecutionId
         );
-
+      runtimeContract =
+        await resolveRuntimeContract(
+          organizationId,
+          deploymentId
+        );
       console.log(
         `[RUNTIME TEST] Resolved test execution ${testExecutionId} for organization ${organizationId}`
       );
@@ -1903,7 +1916,8 @@ session = await ai.live.connect({
           systemInstruction: getAgentSystemInstruction(
   selectedAgent.id,
   selectedRestaurant.id,
-  runtimeAgent ?? undefined
+  runtimeAgent ?? undefined,
+  runtimeContract ?? undefined
 ),
           inputAudioTranscription: {},
           outputAudioTranscription: {},

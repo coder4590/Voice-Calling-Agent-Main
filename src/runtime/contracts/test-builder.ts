@@ -41,7 +41,6 @@ export function buildTestRuntimeContract(
     );
   }
 
-
   if (
     input.execution.runtimeProfile !==
     input.revision.runtimeProfile

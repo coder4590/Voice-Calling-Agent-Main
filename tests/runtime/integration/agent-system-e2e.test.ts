@@ -7,7 +7,13 @@ import {
 
 import { db } from "../../../src/db/postgres/client";
 import { runPostgresMigrations } from "../../../src/db/postgres/migrator";
+import {
+  createVoicePreview,
+} from "../../../src/control-plane/agents/voice-preview-service";
 
+import {
+  resolveVoicePreviewRuntime,
+} from "../../../src/control-plane/agents/voice-preview-runtime-service";
 import {
   createAgent,
   updateAgent,
@@ -172,6 +178,87 @@ describe("Agent System end-to-end", () => {
             testRuntimeAgent
         ).toBe(false);
 
+        const voicePreview =
+  await createVoicePreview(
+    organizationId,
+    agent.id,
+    revision.id,
+    "gemini"
+  );
+
+expect(
+  voicePreview.organizationId
+).toBe(
+  organizationId
+);
+
+expect(
+  voicePreview.agentId
+).toBe(
+  agent.id
+);
+
+expect(
+  voicePreview.revisionId
+).toBe(
+  revision.id
+);
+
+expect(
+  voicePreview.provider
+).toBe(
+  "gemini"
+);
+
+expect(
+  voicePreview.metadata?.purpose
+).toBe(
+  "voice_preview"
+);
+
+const previewRuntime =
+  await resolveVoicePreviewRuntime(
+    organizationId,
+    voicePreview.id
+  );
+
+
+expect(
+  previewRuntime.provider
+).toBe(
+  "gemini"
+);
+
+expect(
+  previewRuntime.profile.language
+).toBe(
+  voiceProfile.language
+);
+
+expect(
+  previewRuntime.profile.locale
+).toBe(
+  voiceProfile.locale
+);
+
+expect(
+  previewRuntime.profile.dialect
+).toBe(
+  voiceProfile.dialect
+);
+
+expect(
+  previewRuntime.profile.script
+).toBe(
+  voiceProfile.script
+);
+
+expect(
+  previewRuntime.profile.normalization
+).toBe(
+  voiceProfile.normalization
+);
+
         const deployment =
           await createAgentDeployment(
             revision,
@@ -193,6 +280,11 @@ describe("Agent System end-to-end", () => {
             organizationId,
             deployment.id
           );
+          expect(
+  runtimeAgent.voiceName
+).toBe(
+  voiceProfile.voice
+);
 
         expect(
           runtimeAgent.id

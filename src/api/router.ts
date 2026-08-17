@@ -11,6 +11,7 @@ import {
   requireAuthentication,
   type AuthenticatedRequest,
 } from "./auth/middleware";
+import { voiceProfilesRouter } from "./voice-profiles/router";
 
 export const apiRouter = Router();
 
@@ -20,7 +21,10 @@ apiRouter.use(
   "/deployments",
   deploymentsRouter
 );
-
+apiRouter.use(
+  "/voice-profiles",
+  voiceProfilesRouter
+);
 apiRouter.get("/health", (_req, res) => {
   res.json({
     status: "ok",

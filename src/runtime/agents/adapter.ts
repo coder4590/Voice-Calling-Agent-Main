@@ -1,7 +1,6 @@
 import type { Agent } from "../../control-plane/agents/types";
 import type { AgentCapability } from "../../control-plane/agent-types/types";
 import { findAgentType } from "../../control-plane/agent-types/service";
-
 export type RuntimeAgent = {
   id: string;
   organizationId: string;
@@ -13,7 +12,6 @@ export type RuntimeAgent = {
   name: string;
   voiceName: string;
   language: string;
-
   businessName: string;
   businessDescription?: string;
   businessTagline?: string;

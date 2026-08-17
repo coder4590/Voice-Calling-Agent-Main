@@ -5,7 +5,6 @@ import {
   RUNTIME_CONTRACT_VERSION,
   type RuntimeContractVersion,
 } from "./types";
-
 export type TestRuntimeContract = {
   contractVersion: RuntimeContractVersion;
 
@@ -14,7 +13,6 @@ export type TestRuntimeContract = {
   organizationId: string;
   agentId: string;
   revisionId: string;
-
   agentTypeKey: string;
   agentTypeVersion: number;
 
