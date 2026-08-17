@@ -15,8 +15,15 @@ import {
   listAgentRevisions,
 } from "../../control-plane/agents/revision-service";
 import {
+  checkAgentReadiness,
+} from "../../control-plane/agents/readiness";
+import {
   listAuditEvents,
 } from "../../control-plane/audit/service";
+import {
+  createTestExecution,
+  listTestExecutions,
+} from "../../control-plane/agents/test-execution-service";
 
 export const agentsRouter = Router();
 
@@ -164,6 +171,156 @@ agentsRouter.get(
       res.status(500).json({
         error: "internal_server_error",
         message: "Failed to list revisions",
+      });
+    }
+  }
+);
+
+agentsRouter.post(
+  "/:agentId/test-executions",
+  requireAuthentication,
+  requireOrganizationAccess,
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const organizationId =
+        req.organization!.id;
+
+      const agentId =
+        req.params.agentId;
+
+      const {
+        revisionId,
+        provider,
+        metadata,
+      } = req.body;
+
+      if (
+        typeof revisionId !== "string" ||
+        !revisionId.trim()
+      ) {
+        res.status(400).json({
+          error: "invalid_request",
+          message: "revisionId is required",
+        });
+        return;
+      }
+
+      if (
+        typeof provider !== "string" ||
+        !provider.trim()
+      ) {
+        res.status(400).json({
+          error: "invalid_request",
+          message: "provider is required",
+        });
+        return;
+      }
+
+      const execution =
+        await createTestExecution(
+          organizationId,
+          agentId,
+          revisionId,
+          provider as any,
+          req.user?.id ?? null,
+          metadata &&
+          typeof metadata === "object"
+            ? metadata
+            : undefined
+        );
+
+      res.status(201).json({
+        execution,
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Failed to create test execution";
+
+      if (
+        message.startsWith(
+          "Revision not found:"
+        ) ||
+        message.startsWith(
+          "Runtime provider is not registered:"
+        ) ||
+        message.startsWith(
+          "Runtime provider is not active:"
+        )
+      ) {
+        res.status(422).json({
+          error: "test_execution_validation_failed",
+          message,
+        });
+        return;
+      }
+
+      res.status(500).json({
+        error: "internal_server_error",
+        message:
+          "Failed to create test execution",
+      });
+    }
+  }
+);
+
+agentsRouter.get(
+  "/:agentId/test-executions",
+  requireAuthentication,
+  requireOrganizationAccess,
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const executions =
+        await listTestExecutions(
+          req.organization!.id,
+          req.params.agentId
+        );
+
+      res.json({
+        executions,
+      });
+    } catch {
+      res.status(500).json({
+        error: "internal_server_error",
+        message:
+          "Failed to list test executions",
+      });
+    }
+  }
+);
+
+agentsRouter.get(
+  "/:agentId/readiness",
+  requireAuthentication,
+  requireOrganizationAccess,
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const agent =
+        await findAgent(
+          req.organization!.id,
+          req.params.agentId
+        );
+
+      if (!agent) {
+        res.status(404).json({
+          error: "not_found",
+          message: "Agent not found",
+        });
+        return;
+      }
+
+      const readiness =
+        checkAgentReadiness(agent);
+
+      res.json({
+        readiness,
+      });
+    } catch {
+      res.status(500).json({
+        error: "internal_server_error",
+        message:
+          "Failed to check agent readiness",
       });
     }
   }

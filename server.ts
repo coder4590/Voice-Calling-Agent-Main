@@ -10,7 +10,9 @@ import { createServer as createViteServer } from 'vite';
 import { apiRouter } from './src/api/router.js';
 import { findAgent } from './src/control-plane/agents/service.js';
 import { toRuntimeAgent } from './src/runtime/agents/adapter.js';
+import type { TestRuntimeAgent } from './src/runtime/agents/test-adapter.js';
 import { resolveRuntimeAgent } from './src/runtime/deployments/runtime-resolver.js';
+import { resolveTestRuntimeAgent } from './src/runtime/deployments/test-runtime-resolver.js';
 import { runPostgresMigrations } from './src/db/postgres/migrator.js';
 import {
   canAgentUseTool,
@@ -137,7 +139,9 @@ const activeCalls = new Map<string, {
 function getAgentSystemInstruction(
   agentId: string,
   restaurantId: string = 'super_ideal_bakers',
-  runtimeAgent?: ReturnType<typeof toRuntimeAgent>
+  runtimeAgent?:
+    | ReturnType<typeof toRuntimeAgent>
+    | TestRuntimeAgent
 ){
   const agent = runtimeAgent || AGENTS[agentId] || AGENTS.fatima;
 
@@ -1287,15 +1291,136 @@ const organizationId =
     'organization_id'
   );
 
+const testExecutionId =
+  urlObj.searchParams.get(
+    'test_execution_id'
+  );
+
 const restaurantId =
   (
     urlObj.searchParams.get('restaurant_id') ||
     'super_ideal_bakers'
   ).toLowerCase() as RestaurantId;
 
-let runtimeAgent:
-  | ReturnType<typeof toRuntimeAgent>
-  | null = null;
+  let runtimeAgent:
+    | ReturnType<typeof toRuntimeAgent>
+    | TestRuntimeAgent
+    | null = null;
+
+  if (
+    testExecutionId &&
+    deploymentId
+  ) {
+    console.warn(
+      '[RUNTIME TEST] deployment_id and test_execution_id cannot be used together'
+    );
+
+    if (
+      clientWs.readyState ===
+      WebSocket.OPEN
+    ) {
+      clientWs.send(
+        JSON.stringify({
+          type: 'error',
+          message:
+            'deployment_id and test_execution_id cannot be used together',
+        })
+      );
+
+      clientWs.close();
+    }
+
+    return;
+  }
+
+  if (testExecutionId) {
+    if (!organizationId) {
+      console.warn(
+        '[RUNTIME TEST] organization_id is required when test_execution_id is provided'
+      );
+
+      if (
+        clientWs.readyState ===
+        WebSocket.OPEN
+      ) {
+        clientWs.send(
+          JSON.stringify({
+            type: 'error',
+            message:
+              'organization_id is required for test runtime',
+          })
+        );
+
+        clientWs.close();
+      }
+
+      return;
+    }
+
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        testExecutionId
+      )
+    ) {
+      console.warn(
+        `[RUNTIME TEST] Invalid test execution ID: ${testExecutionId}`
+      );
+
+      if (
+        clientWs.readyState ===
+        WebSocket.OPEN
+      ) {
+        clientWs.send(
+          JSON.stringify({
+            type: 'error',
+            message:
+              'Invalid test execution ID',
+          })
+        );
+
+        clientWs.close();
+      }
+
+      return;
+    }
+
+    try {
+      runtimeAgent =
+        await resolveTestRuntimeAgent(
+          organizationId,
+          testExecutionId
+        );
+
+      console.log(
+        `[RUNTIME TEST] Resolved test execution ${testExecutionId} for organization ${organizationId}`
+      );
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Unable to resolve test runtime execution';
+
+      console.warn(
+        `[RUNTIME TEST] Test execution cannot be used: ${message}`
+      );
+
+      if (
+        clientWs.readyState ===
+        WebSocket.OPEN
+      ) {
+        clientWs.send(
+          JSON.stringify({
+            type: 'error',
+            message,
+          })
+        );
+
+        clientWs.close();
+      }
+
+      return;
+    }
+  }
 
 if (deploymentId) {
   if (!organizationId) {
@@ -1416,7 +1541,10 @@ const selectedRestaurant =
       runtimeAgent?.revisionId,
 
     deploymentId:
-      runtimeAgent?.deploymentId,
+      runtimeAgent &&
+      'deploymentId' in runtimeAgent
+        ? runtimeAgent.deploymentId
+        : undefined,
 
     agentName: selectedAgent.name,
     voiceName: runtimeAgent?.voiceName || selectedAgent.voiceName,

@@ -13,6 +13,8 @@ import { createAgentRevision } from "../../../src/control-plane/agents/revision-
 import { createAgentDeployment } from "../../../src/control-plane/agents/deployment-service";
 import { deployAgent } from "../../../src/control-plane/agents/deployment-orchestrator";
 import { resolveRuntimeAgent } from "../../../src/runtime/deployments/runtime-resolver";
+import { createTestExecution } from "../../../src/control-plane/agents/test-execution-service";
+import { resolveTestRuntimeAgent } from "../../../src/runtime/deployments/test-runtime-resolver";
 
 // We only verify the deployment-selection boundary here.
 // We do not start the full Gemini/WebSocket server.
@@ -165,6 +167,180 @@ describe("Server deployment runtime boundary", () => {
       await db.query(
         "DELETE FROM organizations WHERE id = $1",
         [organizationId]
+      );
+    }
+  });
+
+  it("resolves a valid test execution without a production deployment", async () => {
+    const organizationResult =
+      await db.query(
+        `
+        INSERT INTO organizations (
+          name,
+          slug,
+          industry
+        )
+        VALUES ($1, $2, $3)
+        RETURNING id
+        `,
+        [
+          "Server Runtime Test Execution Organization",
+          `server-runtime-test-execution-${Date.now()}`,
+          "voice-ai",
+        ]
+      );
+
+    const organizationId =
+      organizationResult.rows[0].id;
+
+    try {
+      const agent = await createAgent({
+        organizationId,
+        agentTypeKey: "restaurant_order",
+        agentTypeVersion: 1,
+        name: "Server Test Execution Agent",
+        configuration,
+      });
+
+      const revision =
+        await createAgentRevision(
+          agent,
+          null
+        );
+
+      const execution =
+        await createTestExecution(
+          organizationId,
+          agent.id,
+          revision.id,
+          "gemini"
+        );
+
+      const runtimeAgent =
+        await resolveTestRuntimeAgent(
+          organizationId,
+          execution.id
+        );
+
+      expect(
+        runtimeAgent.id
+      ).toBe(agent.id);
+
+      expect(
+        runtimeAgent.revisionId
+      ).toBe(revision.id);
+
+      expect(
+        runtimeAgent.testExecutionId
+      ).toBe(execution.id);
+
+      expect(
+        runtimeAgent.status
+      ).toBe("active");
+
+      expect(
+        runtimeAgent.businessName
+      ).toBe(
+        "Server Runtime Test Restaurant"
+      );
+
+      expect(
+        "deploymentId" in runtimeAgent
+      ).toBe(false);
+    } finally {
+      await db.query(
+        "DELETE FROM organizations WHERE id = $1",
+        [organizationId]
+      );
+    }
+  });
+
+  it("rejects a test execution from another organization", async () => {
+    const ownerResult =
+      await db.query(
+        `
+        INSERT INTO organizations (
+          name,
+          slug,
+          industry
+        )
+        VALUES ($1, $2, $3)
+        RETURNING id
+        `,
+        [
+          "Server Test Execution Owner",
+          `server-test-execution-owner-${Date.now()}`,
+          "voice-ai",
+        ]
+      );
+
+    const otherResult =
+      await db.query(
+        `
+        INSERT INTO organizations (
+          name,
+          slug,
+          industry
+        )
+        VALUES ($1, $2, $3)
+        RETURNING id
+        `,
+        [
+          "Server Test Execution Other",
+          `server-test-execution-other-${Date.now()}`,
+          "voice-ai",
+        ]
+      );
+
+    const ownerOrganizationId =
+      ownerResult.rows[0].id;
+
+    const otherOrganizationId =
+      otherResult.rows[0].id;
+
+    try {
+      const agent = await createAgent({
+        organizationId:
+          ownerOrganizationId,
+        agentTypeKey:
+          "restaurant_order",
+        agentTypeVersion: 1,
+        name:
+          "Cross Tenant Test Execution Agent",
+        configuration,
+      });
+
+      const revision =
+        await createAgentRevision(
+          agent,
+          null
+        );
+
+      const execution =
+        await createTestExecution(
+          ownerOrganizationId,
+          agent.id,
+          revision.id,
+          "gemini"
+        );
+
+      await expect(
+        resolveTestRuntimeAgent(
+          otherOrganizationId,
+          execution.id
+        )
+      ).rejects.toThrow(
+        "Test execution not found"
+      );
+    } finally {
+      await db.query(
+        "DELETE FROM organizations WHERE id = $1",
+        [ownerOrganizationId]
+      );
+
+      await db.query(
+        "DELETE FROM organizations WHERE id = $1",
+        [otherOrganizationId]
       );
     }
   });

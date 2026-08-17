@@ -1,5 +1,6 @@
 import { db } from "../../db/postgres/client";
 import { findAgentType } from "../agent-types/service";
+import type { AgentCapability } from "../agent-types/types";
 import type { Agent } from "./types";
 
 export type AgentRevision = {
@@ -14,7 +15,7 @@ export type AgentRevision = {
   agentTypeVersion: number;
 
   configuration: Record<string, unknown>;
-  capabilities: string[];
+  capabilities: AgentCapability[];
   runtimeProfile: string;
 
   createdBy: string | null;

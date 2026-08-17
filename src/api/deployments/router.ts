@@ -20,6 +20,9 @@ import {
 import {
   rollbackAgentDeployment,
 } from "../../control-plane/agents/rollback-service";
+import {
+  getDeploymentStaleness,
+} from "../../control-plane/agents/stale-deployment-service";
 
 export const deploymentsRouter = Router();
 
@@ -220,6 +223,39 @@ deploymentsRouter.post(
       res.status(400).json({
         error: "invalid_deployment_request",
         message,
+      });
+    }
+  }
+);
+
+deploymentsRouter.get(
+  "/:deploymentId/staleness",
+  requireAuthentication,
+  requireOrganizationAccess,
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const staleness =
+        await getDeploymentStaleness(
+          req.organization!.id,
+          req.params.deploymentId
+        );
+
+      if (!staleness) {
+        res.status(404).json({
+          error: "not_found",
+          message: "Deployment not found",
+        });
+        return;
+      }
+
+      res.json({
+        staleness,
+      });
+    } catch {
+      res.status(500).json({
+        error: "internal_server_error",
+        message:
+          "Failed to get deployment staleness",
       });
     }
   }
