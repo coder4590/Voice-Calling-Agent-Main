@@ -78,7 +78,12 @@ export interface TokenMetrics {
 export interface CallLog {
   id: string;
   callerId: string;
+
+  organizationId?: string;
   agentId?: string;
+  revisionId?: string;
+  deploymentId?: string;
+
   agentName?: string;
   voiceName?: string;
   startTime: string;

@@ -171,6 +171,12 @@ export function deploymentToRuntimeAgent(
     organizationId:
       deployment.organizationId,
 
+      revisionId:
+        deployment.revisionId,
+
+      deploymentId:
+        deployment.id,
+
     agentTypeKey:
       deployment.agentTypeKey,
 

@@ -6,6 +6,9 @@ import {
   type OrganizationRole,
 } from "../../control-plane/authorization/service";
 import {
+  createAuditEvent,
+} from "../../control-plane/audit/service";
+import {
   findUserByKeycloakSubject,
   provisionUserFromKeycloak,
   type AuthenticatedUser,
@@ -121,6 +124,23 @@ export async function requireOrganizationAccess(
   );
 
   if (!membership) {
+      try {
+        await createAuditEvent({
+          organizationId,
+          actorUserId: req.user.id,
+          action: "security.authorization.denied",
+          metadata: {
+            reason: "organization_membership_missing",
+            requestPath: req.originalUrl,
+          },
+        });
+      } catch (error) {
+        console.warn(
+          "[SECURITY AUDIT] Failed to persist authorization denial:",
+          error
+        );
+      }
+
   res.status(403).json({
     error: "forbidden",
     message: "User does not belong to this organization",

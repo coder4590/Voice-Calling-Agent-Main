@@ -5,6 +5,8 @@ import { findAgentType } from "../../control-plane/agent-types/service";
 export type RuntimeAgent = {
   id: string;
   organizationId: string;
+  revisionId: string;
+  deploymentId: string;
   agentTypeKey: string;
   agentTypeVersion: number;
 
@@ -93,6 +95,8 @@ export function toRuntimeAgent(agent: Agent): RuntimeAgent {
   const runtimeAgent: RuntimeAgent = {
     id: agent.id,
     organizationId: agent.organizationId,
+    revisionId: "",
+    deploymentId: "",
     agentTypeKey: agentType.key,
     agentTypeVersion: agentType.version,
 

@@ -1,6 +1,7 @@
 import { listAgentTypes } from "../control-plane/agent-types/service";
 import { deploymentsRouter } from "./deployments/router";
 import { agentsRouter } from "./agents/router";
+import { callsRouter } from "./calls/router";
 import { findOrganizationContext } from "../auth/organization-context";
 import { findOrganizationById } from "../control-plane/organizations/service";
 import { Router } from "express";
@@ -14,6 +15,7 @@ import {
 export const apiRouter = Router();
 
 apiRouter.use("/agents", agentsRouter);
+apiRouter.use("/calls", callsRouter);
 apiRouter.use(
   "/deployments",
   deploymentsRouter

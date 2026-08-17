@@ -46,6 +46,10 @@ export async function updateAgentAndCreateRevision(
     metadata: {
       changedConfiguration:
         input.configuration !== undefined,
+      changedConfigurationFields:
+        input.configuration !== undefined
+          ? Object.keys(input.configuration)
+          : [],
       changedName:
         input.name !== undefined,
       changedDescription:

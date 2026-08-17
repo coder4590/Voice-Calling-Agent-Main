@@ -505,6 +505,35 @@ describe("HTTP API authorization", () => {
     expect(body.message).toBe(
       "User does not belong to this organization"
     );
+
+      const auditResult = await db.query(
+        `
+        SELECT action,
+               actor_user_id,
+               metadata
+        FROM audit_events
+        WHERE organization_id = $1
+          AND action = $2
+        ORDER BY created_at DESC
+        LIMIT 1
+        `,
+        [
+          otherOrganizationId,
+          "security.authorization.denied",
+        ]
+      );
+
+      expect(auditResult.rows.length).toBe(1);
+
+      expect(
+        auditResult.rows[0].actor_user_id
+      ).toBe(testUserId);
+
+      expect(
+        auditResult.rows[0].metadata
+      ).toMatchObject({
+        reason: "organization_membership_missing",
+      });
   } finally {
     await db.query(
       "DELETE FROM organizations WHERE id = $1",

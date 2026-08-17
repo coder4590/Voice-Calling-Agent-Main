@@ -172,6 +172,14 @@ describe("Deployment runtime adapter", () => {
         runtimeAgent.organizationId
       ).toBe(organizationId);
 
+      expect(
+        runtimeAgent.revisionId
+      ).toBe(revision.id);
+
+      expect(
+        runtimeAgent.deploymentId
+      ).toBe(deployment.id);
+
       expect(runtimeAgent.name).toBe(
         "Adapter Agent"
       );

@@ -82,12 +82,38 @@ describe("Audit wiring", () => {
           }
         );
 
+      const updateEvent = events.find(
+        (event) =>
+          event.action === "agent.updated"
+      );
+
+      expect(updateEvent).toBeDefined();
+
       expect(
-        events.some(
-          (event) =>
-            event.action === "agent.updated"
-        )
+        updateEvent?.metadata.changedConfiguration
       ).toBe(true);
+
+      expect(
+        updateEvent?.metadata.changedConfigurationFields
+      ).toEqual([
+        "business_name",
+        "language",
+        "voice",
+      ]);
+
+      expect(
+        JSON.stringify(updateEvent?.metadata)
+      ).not.toContain(
+        "Updated Audit Wiring Restaurant"
+      );
+
+      expect(
+        JSON.stringify(updateEvent?.metadata)
+      ).not.toContain("roman_urdu");
+
+      expect(
+        JSON.stringify(updateEvent?.metadata)
+      ).not.toContain("Kore");
 
       expect(
         events.some(

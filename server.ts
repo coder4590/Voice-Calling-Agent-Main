@@ -43,6 +43,31 @@ import { Order, OrderItem, CallLog, TranscriptEntry, RestaurantId, TenantSubscri
 
 dotenv.config();
 
+type RuntimeExecutionIdentity = {
+  organizationId: string;
+  agentId: string;
+  revisionId: string;
+  deploymentId: string;
+  callId?: string;
+};
+
+function logRuntimeExecution(
+  event:
+    | "runtime.execution.resolved"
+    | "runtime.execution.started"
+    | "runtime.execution.completed"
+    | "runtime.execution.rejected",
+  identity: RuntimeExecutionIdentity
+): void {
+  console.log(
+    JSON.stringify({
+      event,
+      ...identity,
+      timestamp: new Date().toISOString(),
+    })
+  );
+}
+
 const currentDir = process.cwd();
 
 const PORT = 3000;
@@ -1379,7 +1404,20 @@ const selectedRestaurant =
   const callLog: CallLog = {
     id: callId,
     callerId,
-    agentId: selectedAgent.id,
+
+    organizationId:
+      runtimeAgent?.organizationId,
+
+    agentId:
+      runtimeAgent?.id ||
+      selectedAgent.id,
+
+    revisionId:
+      runtimeAgent?.revisionId,
+
+    deploymentId:
+      runtimeAgent?.deploymentId,
+
     agentName: selectedAgent.name,
     voiceName: runtimeAgent?.voiceName || selectedAgent.voiceName,
     startTime,

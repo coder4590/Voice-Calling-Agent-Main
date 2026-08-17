@@ -186,15 +186,40 @@ export async function saveCallLog(callLog: CallLog): Promise<CallLog> {
   return callLog;
 }
 
-export async function getCallLogs(): Promise<CallLog[]> {
+export async function getCallLogs(
+  organizationId?: string
+): Promise<CallLog[]> {
   if (mongoConnected && db) {
     try {
-      const collection: Collection<CallLog> = db.collection('call_logs');
-      const docs = await collection.find({}).sort({ startTime: -1 }).toArray();
+      const collection: Collection<CallLog> =
+        db.collection('call_logs');
+
+      const query = organizationId
+        ? { organizationId }
+        : {};
+
+      const docs = await collection
+        .find(query)
+        .sort({ startTime: -1 })
+        .toArray();
+
       return docs as unknown as CallLog[];
     } catch (err) {
-      console.warn('[LOGGING SYSTEM] Error fetching call logs from MongoDB, using local fallback store:', err);
+      console.warn(
+        '[LOGGING SYSTEM] Error fetching call logs from MongoDB, using local fallback store:',
+        err
+      );
     }
   }
-  return [...memoryCallLogs];
+
+  const calls = [...memoryCallLogs];
+
+  if (!organizationId) {
+    return calls;
+  }
+
+  return calls.filter(
+    (call) =>
+      call.organizationId === organizationId
+  );
 }

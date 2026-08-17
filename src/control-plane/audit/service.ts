@@ -8,7 +8,10 @@ export type AuditAction =
   | "deployment.created"
   | "deployment.status.changed"
   | "deployment.rollback.created"
-  | "deployment.deploy.failed";
+  | "deployment.deploy.failed"
+  | "security.authorization.denied"
+  | "security.runtime.admission.denied"
+  | "security.runtime.identity_mismatch";
 
 export type AuditEvent = {
   id: string;
