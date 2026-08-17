@@ -42,7 +42,16 @@ describe("Safe agent updates", () => {
         agentTypeKey: "restaurant_order",
         agentTypeVersion: 1,
         name: "Safe Update Agent",
-        configuration: validConfiguration,
+        configuration: {
+          ...validConfiguration,
+          business_tagline: "Safe first revision",
+          business_alias: "Safe Update",
+          behavior_tone: "warm",
+          behavior_response_length: "concise",
+          behavior_confirmation_style: "standard",
+          greeting_text:
+            "Assalam-o-Alaikum, Safe Update mein khush-amdeed!",
+        },
       });
 
       const originalRevision =
@@ -98,6 +107,20 @@ describe("Safe agent updates", () => {
       expect(
         deploymentResult.rows[0].configuration.business_name
       ).toBe("Safe Update Restaurant");
+
+      expect(
+        deploymentResult.rows[0].configuration.business_tagline
+      ).toBe("Safe first revision");
+
+      expect(
+        deploymentResult.rows[0].configuration.behavior_tone
+      ).toBe("warm");
+
+      expect(
+        deploymentResult.rows[0].configuration.greeting_text
+      ).toBe(
+        "Assalam-o-Alaikum, Safe Update mein khush-amdeed!"
+      );
     } finally {
       await db.query(
         "DELETE FROM organizations WHERE id = $1",

@@ -49,10 +49,11 @@ export async function createAgent(
     );
   }
 
-  validateAgentConfiguration(
-    agentType,
-    input.configuration ?? {}
-  );
+  const normalizedConfiguration =
+    validateAgentConfiguration(
+      agentType,
+      input.configuration ?? {}
+    );
 
   const result = await db.query(
     `
@@ -73,7 +74,7 @@ export async function createAgent(
       input.agentTypeVersion,
       input.name,
       input.description ?? null,
-      JSON.stringify(input.configuration ?? {}),
+      JSON.stringify(normalizedConfiguration),
     ]
   );
 
@@ -143,11 +144,15 @@ export async function updateAgent(
     );
   }
 
+  let normalizedConfiguration:
+    Record<string, unknown> | undefined;
+
   if (input.configuration !== undefined) {
-    validateAgentConfiguration(
-      agentType,
-      input.configuration
-    );
+    normalizedConfiguration =
+      validateAgentConfiguration(
+        agentType,
+        input.configuration
+      );
   }
 
   if (input.status !== undefined) {
@@ -175,8 +180,8 @@ export async function updateAgent(
       organizationId,
       input.name ?? null,
       input.description ?? null,
-      input.configuration !== undefined
-        ? JSON.stringify(input.configuration)
+      normalizedConfiguration !== undefined
+        ? JSON.stringify(normalizedConfiguration)
         : null,
       input.status ?? null,
     ]

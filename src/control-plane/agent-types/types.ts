@@ -29,6 +29,7 @@ export type AgentConfigurationField = {
   type: AgentConfigurationFieldType;
   required: boolean;
   customerEditable: boolean;
+  options?: string[];
 };
 
 export type AgentType = {

@@ -8,7 +8,7 @@ export type AgentConfiguration = Record<string, unknown>;
 export function validateAgentConfiguration(
   agentType: AgentType,
   configuration: AgentConfiguration
-): void {
+): AgentConfiguration {
   const allowedFields = new Map(
     agentType.configurationSchema.map(
       (field) => [field.key, field] as const
@@ -41,6 +41,8 @@ export function validateAgentConfiguration(
     }
   }
 
+  const normalizedConfiguration: AgentConfiguration = {};
+
   for (const [key, value] of Object.entries(configuration)) {
     const field = allowedFields.get(key);
 
@@ -48,8 +50,25 @@ export function validateAgentConfiguration(
       continue;
     }
 
-    validateFieldType(field, value);
+    const normalizedValue =
+      typeof value === "string"
+        ? value.trim()
+        : value;
+
+    if (
+      typeof normalizedValue === "string" &&
+      normalizedValue === ""
+    ) {
+      continue;
+    }
+
+    validateFieldType(field, normalizedValue);
+
+    normalizedConfiguration[key] =
+      normalizedValue;
   }
+
+  return normalizedConfiguration;
 }
 
 function validateFieldType(
@@ -71,6 +90,16 @@ function validateFieldType(
   if (!valid) {
     throw new Error(
       `Invalid configuration type for field: ${field.key}`
+    );
+  }
+
+  if (
+    field.type === "select" &&
+    field.options &&
+    !field.options.includes(value as string)
+  ) {
+    throw new Error(
+      `Invalid configuration option for field: ${field.key}`
     );
   }
 }

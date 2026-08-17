@@ -95,4 +95,49 @@ describe("Runtime Agent adapter", () => {
       `Agent is not active: ${agent.id}`
     );
   });
+
+  it("rejects an unknown agent type", () => {
+    const agent = createTestAgent({
+      agentTypeKey: "unknown_agent",
+      agentTypeVersion: 1,
+    });
+
+    expect(() => toRuntimeAgent(agent)).toThrow(
+      "Unknown agent type: unknown_agent:v1"
+    );
+  });
+
+  it("rejects invalid required runtime configuration", () => {
+    const agent = createTestAgent({
+      configuration: {
+        business_name: "",
+        language: "roman_urdu",
+        voice: "Kore",
+      },
+    });
+
+    expect(() => toRuntimeAgent(agent)).toThrow(
+      "Invalid runtime configuration: business_name is required"
+    );
+  });
+
+  it("isolates runtime capabilities from the agent type definition", () => {
+    const agent = createTestAgent();
+
+    const runtimeAgent = toRuntimeAgent(agent);
+
+    runtimeAgent.capabilities.push("menu.read");
+
+    const secondRuntimeAgent =
+      toRuntimeAgent(agent);
+
+    expect(secondRuntimeAgent.capabilities).toEqual([
+      "menu.read",
+      "inventory.check",
+      "order.create",
+      "order.update",
+      "promotion.apply",
+    ]);
+  });
+
 });
