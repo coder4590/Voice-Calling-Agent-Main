@@ -22,7 +22,9 @@ export type DeploymentValidationIssue = {
     | "INVALID_CONFIGURATION"
     | "RUNTIME_PROFILE_MISSING"
     | "CAPABILITIES_MISSING"
-    | "PROVIDER_MISSING";
+    | "PROVIDER_MISSING"
+    | "PROVIDER_NOT_FOUND"
+    | "PROVIDER_NOT_ACTIVE";
 
   message: string;
 };
@@ -157,13 +159,13 @@ export async function validateAgentDeployment(
 
     if (!runtimeProvider) {
       issues.push({
-        code: "PROVIDER_MISSING",
+        code: "PROVIDER_NOT_FOUND",
         message:
           `Unknown runtime provider: ${deployment.provider}`,
       });
     } else if (runtimeProvider.status !== "active") {
       issues.push({
-        code: "PROVIDER_MISSING",
+        code: "PROVIDER_NOT_ACTIVE",
         message:
           `Runtime provider is not active: ${deployment.provider}`,
       });
