@@ -11,6 +11,12 @@ import {
   listAgents,
   updateAgent,
 } from "../../control-plane/agents/service";
+import {
+  listAgentRevisions,
+} from "../../control-plane/agents/revision-service";
+import {
+  listAuditEvents,
+} from "../../control-plane/audit/service";
 
 export const agentsRouter = Router();
 
@@ -138,7 +144,61 @@ agentsRouter.post(
     }
   }
 );
+agentsRouter.get(
+  "/:agentId/revisions",
+  requireAuthentication,
+  requireOrganizationAccess,
+  async (
+    req: AuthenticatedRequest,
+    res
+  ) => {
+    try {
+      const revisions =
+        await listAgentRevisions(
+          req.organization!.id,
+          req.params.agentId
+        );
 
+      res.json({ revisions });
+    } catch {
+      res.status(500).json({
+        error: "internal_server_error",
+        message: "Failed to list revisions",
+      });
+    }
+  }
+);
+
+agentsRouter.get(
+  "/:agentId/audit",
+  requireAuthentication,
+  requireOrganizationAccess,
+  async (
+    req: AuthenticatedRequest,
+    res
+  ) => {
+    try {
+      const auditEvents =
+        await listAuditEvents(
+          req.organization!.id,
+          {
+            agentId:
+              req.params.agentId,
+          }
+        );
+
+      res.json({
+        auditEvents,
+      });
+    } catch {
+      res.status(500).json({
+        error: "internal_server_error",
+        message:
+          "Failed to list audit events",
+      });
+    }
+  }
+);
 agentsRouter.patch(
   "/:agentId",
   requireAuthentication,
@@ -220,7 +280,13 @@ agentsRouter.patch(
         error instanceof Error
           ? error.message
           : "Failed to update agent";
-
+    if (message.startsWith("Invalid agent status transition:")) {
+        res.status(409).json({
+          error: "invalid_agent_status_transition",
+          message,
+        });
+        return;
+      }
       if (
         message.startsWith("Unknown agent type:") ||
         message.startsWith("Required configuration field") ||

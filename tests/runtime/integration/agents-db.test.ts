@@ -461,4 +461,77 @@ describe("Agents database", () => {
       );
     }
   });
+    it("enforces the agent lifecycle transition policy", async () => {
+    const slug = `agent-lifecycle-${Date.now()}`;
+
+    const organizationResult = await db.query(
+      `
+      INSERT INTO organizations (name, slug, industry)
+      VALUES ($1, $2, $3)
+      RETURNING id
+      `,
+      ["Agent Lifecycle Organization", slug, "voice-ai"]
+    );
+
+    const organizationId = organizationResult.rows[0].id;
+
+    try {
+      const agent = await createAgent({
+        organizationId,
+        agentTypeKey: "restaurant_order",
+        agentTypeVersion: 1,
+        name: "Lifecycle Agent",
+        configuration: validConfiguration,
+      });
+
+      expect(agent.status).toBe("draft");
+
+      const activated = await updateAgent(
+        organizationId,
+        agent.id,
+        { status: "active" }
+      );
+
+      expect(activated?.status).toBe("active");
+
+      const paused = await updateAgent(
+        organizationId,
+        agent.id,
+        { status: "paused" }
+      );
+
+      expect(paused?.status).toBe("paused");
+
+      const resumed = await updateAgent(
+        organizationId,
+        agent.id,
+        { status: "active" }
+      );
+
+      expect(resumed?.status).toBe("active");
+
+      const archived = await updateAgent(
+        organizationId,
+        agent.id,
+        { status: "archived" }
+      );
+
+      expect(archived?.status).toBe("archived");
+
+      await expect(
+        updateAgent(
+          organizationId,
+          agent.id,
+          { status: "active" }
+        )
+      ).rejects.toThrow(
+        "Invalid agent status transition: archived -> active"
+      );
+    } finally {
+      await db.query(
+        "DELETE FROM organizations WHERE id = $1",
+        [organizationId]
+      );
+    }
+  });
 });

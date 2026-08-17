@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useControlPlaneSession } from "./auth/keycloak/use-control-plane-session";
 import { Header, MainTabType } from './components/Header';
 import { PlatformOverview } from './components/PlatformOverview';
 import { AgentMarketplace } from './components/AgentMarketplace';
@@ -28,6 +29,8 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { FloatingRobotGuide } from './components/FloatingRobotGuide';
 
 export default function App() {
+  const controlPlane =
+  useControlPlaneSession();
   const [activeTab, setActiveTab] = useState<MainTabType>('overview');
   const [selectedRestaurantId, setSelectedRestaurantId] = useState<RestaurantId>('super_ideal_bakers');
   const [health, setHealth] = useState<SystemHealth | null>(null);
@@ -275,14 +278,20 @@ export default function App() {
           )}
 
           {/* Tab 3: Live Voice Console */}
-          {activeTab === 'terminal' && (
-            <VoiceCallControl
-              onOrderPlaced={handleOrderPlaced}
-              onCallEnded={handleCallEnded}
-              selectedRestaurantId={selectedRestaurantId}
-              onSelectRestaurant={setSelectedRestaurantId}
-            />
-          )}
+{activeTab === 'terminal' && (
+  <VoiceCallControl
+    onOrderPlaced={handleOrderPlaced}
+    onCallEnded={handleCallEnded}
+    selectedRestaurantId={selectedRestaurantId}
+    onSelectRestaurant={setSelectedRestaurantId}
+    controlPlaneAuthenticated={
+      controlPlane.authenticated
+    }
+    controlPlaneOrganizationId={
+      controlPlane.session?.session?.organizationId ?? null
+    }
+  />
+)}
 
           {/* Tab 4: Menu Board */}
           {activeTab === 'menu' && (

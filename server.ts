@@ -10,6 +10,8 @@ import { createServer as createViteServer } from 'vite';
 import { apiRouter } from './src/api/router.js';
 import { findAgent } from './src/control-plane/agents/service.js';
 import { toRuntimeAgent } from './src/runtime/agents/adapter.js';
+import { resolveRuntimeAgent } from './src/runtime/deployments/runtime-resolver.js';
+import { runPostgresMigrations } from './src/db/postgres/migrator.js';
 import {
   canAgentUseTool,
   getAllowedRuntimeToolNames,
@@ -1245,10 +1247,20 @@ const callerId =
   '+923001234567';
 
 const agentId =
-  (urlObj.searchParams.get('agent_id') || 'fatima').toLowerCase();
+  (
+    urlObj.searchParams.get('agent_id') ||
+    'fatima'
+  ).toLowerCase();
+
+const deploymentId =
+  urlObj.searchParams.get(
+    'deployment_id'
+  );
 
 const organizationId =
-  urlObj.searchParams.get('organization_id');
+  urlObj.searchParams.get(
+    'organization_id'
+  );
 
 const restaurantId =
   (
@@ -1256,29 +1268,52 @@ const restaurantId =
     'super_ideal_bakers'
   ).toLowerCase() as RestaurantId;
 
-let runtimeAgent: ReturnType<typeof toRuntimeAgent> | null = null;
+let runtimeAgent:
+  | ReturnType<typeof toRuntimeAgent>
+  | null = null;
 
-if (
-  organizationId &&
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-    agentId
-  )
-) {
-  const controlPlaneAgent = await findAgent(
-    organizationId,
-    agentId
-  );
-
-  if (!controlPlaneAgent) {
+if (deploymentId) {
+  if (!organizationId) {
     console.warn(
-      `[RUNTIME AGENT] Control Plane Agent not found: ${agentId}`
+      '[RUNTIME DEPLOYMENT] organization_id is required when deployment_id is provided'
     );
 
-    if (clientWs.readyState === WebSocket.OPEN) {
+    if (
+      clientWs.readyState ===
+      WebSocket.OPEN
+    ) {
       clientWs.send(
         JSON.stringify({
           type: 'error',
-          message: 'Agent not found',
+          message:
+            'organization_id is required for deployment runtime',
+        })
+      );
+
+      clientWs.close();
+    }
+
+    return;
+  }
+
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      deploymentId
+    )
+  ) {
+    console.warn(
+      `[RUNTIME DEPLOYMENT] Invalid deployment ID: ${deploymentId}`
+    );
+
+    if (
+      clientWs.readyState ===
+      WebSocket.OPEN
+    ) {
+      clientWs.send(
+        JSON.stringify({
+          type: 'error',
+          message:
+            'Invalid deployment ID',
         })
       );
 
@@ -1289,18 +1324,29 @@ if (
   }
 
   try {
-    runtimeAgent = toRuntimeAgent(controlPlaneAgent);
+    runtimeAgent =
+      await resolveRuntimeAgent(
+        organizationId,
+        deploymentId
+      );
+
+    console.log(
+      `[RUNTIME DEPLOYMENT] Resolved active deployment ${deploymentId} for organization ${organizationId}`
+    );
   } catch (error) {
     const message =
       error instanceof Error
         ? error.message
-        : 'Unable to load runtime agent';
+        : 'Unable to resolve runtime deployment';
 
     console.warn(
-      `[RUNTIME AGENT] Agent cannot be used: ${message}`
+      `[RUNTIME DEPLOYMENT] Deployment cannot be used: ${message}`
     );
 
-    if (clientWs.readyState === WebSocket.OPEN) {
+    if (
+      clientWs.readyState ===
+      WebSocket.OPEN
+    ) {
       clientWs.send(
         JSON.stringify({
           type: 'error',
@@ -2387,6 +2433,9 @@ session = await ai.live.connect({
 });
 
 async function startServer() {
+  // Initialize PostgreSQL schema first.
+  await runPostgresMigrations();
+
   // Initialize MongoDB connection or fallback local JSON store
   await initDatabase();
 

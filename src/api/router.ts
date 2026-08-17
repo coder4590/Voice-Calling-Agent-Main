@@ -1,4 +1,5 @@
 import { listAgentTypes } from "../control-plane/agent-types/service";
+import { deploymentsRouter } from "./deployments/router";
 import { agentsRouter } from "./agents/router";
 import { findOrganizationContext } from "../auth/organization-context";
 import { findOrganizationById } from "../control-plane/organizations/service";
@@ -13,6 +14,10 @@ import {
 export const apiRouter = Router();
 
 apiRouter.use("/agents", agentsRouter);
+apiRouter.use(
+  "/deployments",
+  deploymentsRouter
+);
 
 apiRouter.get("/health", (_req, res) => {
   res.json({

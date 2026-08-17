@@ -4,12 +4,16 @@ import { AudioEngine } from '../utils/audioEngine';
 import { TranscriptEntry, Order, RestaurantId } from '../types';
 import { AGENTS, AgentInfo } from '../data/agents';
 import { RESTAURANTS } from '../data/menu';
+import { getActiveAgentDeployment } from '../api/deployment-client';
 
 interface VoiceCallControlProps {
   onOrderPlaced: (order: Order) => void;
   onCallEnded: () => void;
   selectedRestaurantId?: RestaurantId;
   onSelectRestaurant?: (id: RestaurantId) => void;
+
+  controlPlaneAuthenticated: boolean;
+  controlPlaneOrganizationId: string | null;
 }
 
 export const VoiceCallControl: React.FC<VoiceCallControlProps> = ({
@@ -17,9 +21,17 @@ export const VoiceCallControl: React.FC<VoiceCallControlProps> = ({
   onCallEnded,
   selectedRestaurantId = 'super_ideal_bakers',
   onSelectRestaurant,
+  controlPlaneAuthenticated,
+  controlPlaneOrganizationId,
 }) => {
   const [callerId, setCallerId] = useState<string>('+923001234567');
   const [selectedAgentId, setSelectedAgentId] = useState<string>('fatima');
+
+  const [activeDeploymentId, setActiveDeploymentId] =
+    useState<string | null>(null);
+
+  const [deploymentLoading, setDeploymentLoading] =
+    useState<boolean>(false);
   const [callState, setCallState] = useState<'idle' | 'connecting' | 'connected' | 'speaking' | 'listening'>('idle');
   const [transcript, setTranscript] = useState<TranscriptEntry[]>([]);
   const [audioLevel, setAudioLevel] = useState<number>(0);
@@ -134,9 +146,92 @@ export const VoiceCallControl: React.FC<VoiceCallControlProps> = ({
   const [textPrompt, setTextPrompt] = useState<string>('');
   const [micBlocked, setMicBlocked] = useState<boolean>(false);
 
+  const loadActiveDeployment = async (
+    agentId: string
+  ) => {
+    if (
+      !controlPlaneAuthenticated ||
+      !controlPlaneOrganizationId
+    ) {
+      setActiveDeploymentId(null);
+      return;
+    }
+
+    setDeploymentLoading(true);
+
+    try {
+      const deployment =
+        await getActiveAgentDeployment(
+          controlPlaneOrganizationId,
+          agentId
+        );
+
+      if (!deployment) {
+        setActiveDeploymentId(null);
+        setErrorMessage(
+          "This agent does not have an active deployment."
+        );
+        return;
+      }
+
+      setActiveDeploymentId(
+        deployment.id
+      );
+    } catch (error) {
+      console.error(
+        "[DEPLOYMENT LOOKUP] Failed:",
+        error
+      );
+
+      setActiveDeploymentId(null);
+
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Failed to load agent deployment."
+      );
+    } finally {
+      setDeploymentLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadActiveDeployment(
+      selectedAgentId
+    );
+  }, [
+    selectedAgentId,
+    controlPlaneAuthenticated,
+    controlPlaneOrganizationId,
+  ]);
+
   const startCall = async () => {
     if (trialSecondsRemaining <= 0) {
       setIsTrialExhaustedModalOpen(true);
+      return;
+    }
+
+    if (
+      !controlPlaneAuthenticated ||
+      !controlPlaneOrganizationId
+    ) {
+      setErrorMessage(
+        "Control Plane authentication is required before starting a deployment-backed voice call."
+      );
+      return;
+    }
+
+    if (deploymentLoading) {
+      setErrorMessage(
+        "The agent deployment is still loading. Please wait a moment."
+      );
+      return;
+    }
+
+    if (!activeDeploymentId) {
+      setErrorMessage(
+        "No active deployment is available for this agent."
+      );
       return;
     }
 
@@ -192,7 +287,15 @@ export const VoiceCallControl: React.FC<VoiceCallControlProps> = ({
 
     try {
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${protocol}//${window.location.host}/ws/live?caller_id=${encodeURIComponent(callerId)}&agent_id=${encodeURIComponent(selectedAgentId)}&restaurant_id=${encodeURIComponent(selectedRestaurantId)}`;
+      const wsParams = new URLSearchParams({
+        caller_id: callerId,
+        deployment_id: activeDeploymentId!,
+        organization_id: controlPlaneOrganizationId!,
+        restaurant_id: selectedRestaurantId,
+      });
+
+      const wsUrl =
+        `${protocol}//${window.location.host}/ws/live?${wsParams.toString()}`;
 
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;

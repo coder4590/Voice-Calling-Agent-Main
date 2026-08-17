@@ -2,6 +2,7 @@ import { validateAgentConfiguration } from "../agent-types/validation";
 import { findAgentType } from "../agent-types/service";
 import { db } from "../../db/postgres/client";
 import type { Agent, AgentStatus } from "./types";
+import { assertValidAgentStatusTransition } from "./lifecycle";
 
 type CreateAgentInput = {
   organizationId: string;
@@ -146,6 +147,13 @@ export async function updateAgent(
     validateAgentConfiguration(
       agentType,
       input.configuration
+    );
+  }
+
+  if (input.status !== undefined) {
+    assertValidAgentStatusTransition(
+      existingAgent.status,
+      input.status
     );
   }
 
