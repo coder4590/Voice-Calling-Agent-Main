@@ -12,7 +12,8 @@ import {
   type AuthenticatedRequest,
 } from "./auth/middleware";
 import { voiceProfilesRouter } from "./voice-profiles/router";
-
+import { phoneNumbersRouter } from "./phone-numbers/router";
+import { operationsRouter } from "./operations/router";
 export const apiRouter = Router();
 
 apiRouter.use("/agents", agentsRouter);
@@ -24,6 +25,14 @@ apiRouter.use(
 apiRouter.use(
   "/voice-profiles",
   voiceProfilesRouter
+);
+apiRouter.use(
+  "/phone-numbers",
+  phoneNumbersRouter
+);
+apiRouter.use(
+  "/operations",
+  operationsRouter
 );
 apiRouter.get("/health", (_req, res) => {
   res.json({

@@ -13,11 +13,34 @@ import { toRuntimeAgent } from './src/runtime/agents/adapter.js';
 import type { TestRuntimeAgent } from './src/runtime/agents/test-adapter.js';
 import { resolveRuntimeAgent } from './src/runtime/deployments/runtime-resolver.js';
 import { resolveTestRuntimeAgent } from './src/runtime/deployments/test-runtime-resolver.js';
+import {
+  createCall,
+  markCallAnswered,
+  completeCall,
+  failCall,
+} from './src/control-plane/calls/service.js';
+import {
+  recordRuntimeConsumption,
+} from './src/control-plane/usage/service.js';
+import {
+  createTranscript,
+  appendTranscriptTurn,
+  completeTranscript,
+  failTranscript,
+} from './src/control-plane/transcripts/service.js';
+import {
+  findOutcomeDefinitionByKey,
+  assignCallOutcome,
+} from './src/control-plane/outcomes/service.js';
+import {
+  buildRuntimeTranscriptTurn,
+} from './src/runtime/transcripts/runtime-transcript.js';
 import { runPostgresMigrations } from './src/db/postgres/migrator.js';
 import {
   canAgentUseTool,
   getAllowedRuntimeToolNames,
 } from './src/runtime/agents/capabilities.js';
+
 import {
   resolveRuntimeContract,
 } from './src/runtime/deployments/runtime-resolver.js';
@@ -45,8 +68,28 @@ import {
 } from './src/db/authStore.js';
 import { Order, OrderItem, CallLog, TranscriptEntry, RestaurantId, TenantSubscription, SubscriptionTier, PaymentGateway } from './src/types.js';
 import type { RuntimeContract } from './src/runtime/contracts/types.js';
+import {
+  RuntimeRecorder,
+} from './src/runtime/recordings/recorder.js';
+import {
+  createRecording,
+  markRecordingRecording,
+  markRecordingAvailable,
+  failRecording,
+} from './src/control-plane/recordings/service.js';
+import {
+  recordingStorage,
+} from './src/control-plane/recordings/storage-instance.js';
+import {
+  sha256,
+} from './src/control-plane/recordings/integrity.js';
+import {
+  promises as recordingFs,
+} from 'node:fs';
 dotenv.config();
-
+import {
+  resolveInboundPhoneRoute,
+} from './src/control-plane/telephony/routing-service.js';
 type RuntimeExecutionIdentity = {
   organizationId: string;
   agentId: string;
@@ -1298,6 +1341,11 @@ const organizationId =
     'organization_id'
   );
 
+const phoneNumber =
+  urlObj.searchParams.get(
+    'phone_number'
+  );
+
 const testExecutionId =
   urlObj.searchParams.get(
     'test_execution_id'
@@ -1316,6 +1364,31 @@ const restaurantId =
 let runtimeContract:
   | Awaited<ReturnType<typeof resolveRuntimeContract>>
   | null = null;
+  if (
+  phoneNumber &&
+  deploymentId
+) {
+  console.warn(
+    '[RUNTIME ROUTING] phone_number and deployment_id cannot be used together'
+  );
+
+  if (
+    clientWs.readyState ===
+    WebSocket.OPEN
+  ) {
+    clientWs.send(
+      JSON.stringify({
+        type: 'error',
+        message:
+          'phone_number and deployment_id cannot be used together',
+      })
+    );
+
+    clientWs.close();
+  }
+
+  return;
+}
   if (
     testExecutionId &&
     deploymentId
@@ -1434,7 +1507,77 @@ let runtimeContract:
       return;
     }
   }
+if (
+  phoneNumber &&
+  !deploymentId &&
+  !testExecutionId
+) {
+  if (!organizationId) {
+    console.warn(
+      '[RUNTIME PHONE ROUTING] organization_id is required when phone_number is provided'
+    );
 
+    if (
+      clientWs.readyState ===
+      WebSocket.OPEN
+    ) {
+      clientWs.send(
+        JSON.stringify({
+          type: 'error',
+          message:
+            'organization_id is required for phone-number runtime',
+        })
+      );
+
+      clientWs.close();
+    }
+
+    return;
+  }
+
+  try {
+    const route =
+      await resolveInboundPhoneRoute(
+        organizationId,
+        phoneNumber
+      );
+
+    runtimeAgent =
+      await resolveRuntimeAgent(
+        route.organizationId,
+        route.deploymentId
+      );
+
+    console.log(
+      `[RUNTIME PHONE ROUTING] Resolved phone ${phoneNumber} to deployment ${route.deploymentId} for organization ${route.organizationId}`
+    );
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : 'Unable to resolve phone-number runtime';
+
+    console.warn(
+      `[RUNTIME PHONE ROUTING] Phone number cannot be used: ${message}`
+    );
+
+    if (
+      clientWs.readyState ===
+      WebSocket.OPEN
+    ) {
+      clientWs.send(
+        JSON.stringify({
+          type: 'error',
+          message,
+        })
+      );
+
+      clientWs.close();
+    }
+
+    return;
+  }
+}
 if (deploymentId) {
   if (!organizationId) {
     console.warn(
@@ -1534,47 +1677,160 @@ const selectedRestaurant =
       : 'super_ideal_bakers'
   ];
 
-  const callId = `call_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+  const callId =
+  `call_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
 
-  console.log(`[CONCURRENCY ENGINE] New incoming voice call connected! Call ID: ${callId}, Restaurant: ${selectedRestaurant.name}, Agent: ${selectedAgent.name} (${selectedAgent.voiceName}), Caller ID: ${callerId}`);
+console.log(
+  `[CONCURRENCY ENGINE] New incoming voice call connected! ` +
+  `Call ID: ${callId}, ` +
+  `Restaurant: ${selectedRestaurant.name}, ` +
+  `Agent: ${selectedAgent.name} (${selectedAgent.voiceName}), ` +
+  `Caller ID: ${callerId}`
+);
 
-  const startTime = new Date().toISOString();
-  const callLog: CallLog = {
-    id: callId,
-    callerId,
+const startTime =
+  new Date().toISOString();
 
-    organizationId:
-      runtimeAgent?.organizationId,
+const canonicalDeploymentId =
+  runtimeAgent &&
+  'deploymentId' in runtimeAgent &&
+  typeof runtimeAgent.deploymentId === "string"
+    ? runtimeAgent.deploymentId
+    : null;
 
-    agentId:
-      runtimeAgent?.id ||
-      selectedAgent.id,
+let canonicalCallId:
+  string | null = null;
 
-    revisionId:
-      runtimeAgent?.revisionId,
+let canonicalRecordingId:
+  string | null = null;
 
-    deploymentId:
-      runtimeAgent &&
-      'deploymentId' in runtimeAgent
-        ? runtimeAgent.deploymentId
-        : undefined,
+let canonicalTranscriptId:
+  string | null = null;
 
-    agentName: selectedAgent.name,
-    voiceName: runtimeAgent?.voiceName || selectedAgent.voiceName,
-    startTime,
-    transcript: [],
-    status: 'ACTIVE',
-    tokenMetrics: {
-      inputTokens: 0,
-      outputTokens: 0,
-      totalTokens: 0,
-    },
-  };
+if (
+  runtimeAgent?.organizationId &&
+  runtimeAgent?.id &&
+  runtimeAgent?.revisionId &&
+  canonicalDeploymentId
+) {
+  const canonicalCall =
+    await createCall({
+      organizationId:
+        runtimeAgent.organizationId,
+      agentId:
+        runtimeAgent.id,
+      revisionId:
+        runtimeAgent.revisionId,
+      deploymentId:
+        canonicalDeploymentId,
+      provider: "gemini",
+      direction: "inbound",
+      callerNumber:
+        callerId ?? null,
+    });
 
-  activeCalls.set(callId, { callLog, ws: clientWs });
+  canonicalCallId =
+    canonicalCall.id;
 
+if (
+    runtimeAgent?.organizationId &&
+    canonicalCallId
+  ) {
+    const canonicalTranscript =
+      await createTranscript(
+        runtimeAgent.organizationId,
+        canonicalCallId
+      );
+
+    canonicalTranscriptId =
+      canonicalTranscript.id;
+  }
+
+  const canonicalRecording =
+    await createRecording(
+      runtimeAgent.organizationId,
+      canonicalCall.id
+    );
+
+  canonicalRecordingId =
+    canonicalRecording.id;
+
+  await markRecordingRecording(
+    runtimeAgent.organizationId,
+    canonicalRecording.id,
+    new Date(
+      canonicalCall.startedAt
+    )
+  );
+
+  console.log(
+    `[CALL CONTROL PLANE] ` +
+      `Canonical call created: ${canonicalCall.id}`
+  );
+
+  console.log(
+    `[RECORDING CONTROL PLANE] ` +
+      `Canonical recording created: ${canonicalRecording.id}`
+  );
+}
+
+const callLog: CallLog = {
+  id:
+    canonicalCallId ??
+    callId,
+
+  callerId,
+
+  organizationId:
+    runtimeAgent?.organizationId,
+
+  agentId:
+    runtimeAgent?.id ||
+    selectedAgent.id,
+
+  revisionId:
+    runtimeAgent?.revisionId,
+
+  deploymentId:
+    canonicalDeploymentId ??
+    undefined,
+
+  agentName:
+    selectedAgent.name,
+
+  voiceName:
+    runtimeAgent?.voiceName ||
+    selectedAgent.voiceName,
+
+  startTime,
+
+  transcript: [],
+
+  status: 'ACTIVE',
+
+  tokenMetrics: {
+    inputTokens: 0,
+    outputTokens: 0,
+    totalTokens: 0,
+  },
+};
+
+activeCalls.set(
+  callId,
+  {
+    callLog,
+    ws: clientWs,
+  }
+);
   let session: any = null;
+  let transcriptSequence = 0;
   const pendingAudioQueue: string[] = [];
+
+  const runtimeRecorder =
+    new RuntimeRecorder(
+      process.env.RECORDING_WORK_DIR ??
+        '/tmp/devetroon-recordings'
+    );
 
   // Silence Monitor & Agent Speaking state tracking
   let lastActivityTime = Date.now();
@@ -1586,9 +1842,19 @@ const selectedRestaurant =
   // Live Token & Cost Telemetry tracking (Separated: System Prompt, User Mic Input, Agent Speech Output)
   const systemInstructionText = getAgentSystemInstruction(selectedAgent.id,selectedRestaurant.id,runtimeAgent ?? undefined);
   const systemPromptTokens = Math.ceil(systemInstructionText.length / 4) + 110; // Exact prompt text tokens + tool schemas
-  let activeAudioInTokens = 0;    // User microphone audio stream input tokens
-  let activeAudioOutTokens = 0;   // AI voice speech audio response output tokens
+  let activeAudioInTokens = 0;    // Local telemetry estimate / live display
+  let activeAudioOutTokens = 0;   // Local telemetry estimate / live display
   let activeCallElapsedSecs = 0;
+
+  let providerInputTokens:
+    number | null = null;
+
+  let providerOutputTokens:
+    number | null = null;
+
+  let providerUsageMetadata:
+    Record<string, unknown> | null =
+      null;
 
   // Active Cart State Backup for Seamless Context Refresh / Reconnect
   let sessionCartBackup: {
@@ -1680,6 +1946,14 @@ const selectedRestaurant =
       if (parsed.type === 'audio' && parsed.audio) {
         lastCustomerAudioTime = Date.now();
         isAgentSpeaking = false; // User is speaking; clear agent speaking state
+
+        runtimeRecorder.appendPcm(
+          'customer',
+          Buffer.from(
+            parsed.audio,
+            'base64'
+          )
+        );
 
         if (session) {
           activeAudioInTokens += 3.2; // ~25 tokens/sec during audio stream
@@ -1828,6 +2102,7 @@ const selectedRestaurant =
   }, 3000);
 
   clientWs.on('close', async () => {
+
     clearInterval(silenceCheckInterval);
     clearInterval(costTelemetryInterval);
     clearInterval(heartbeatInterval);
@@ -1835,13 +2110,138 @@ const selectedRestaurant =
     if (agentSilenceTimeout) clearTimeout(agentSilenceTimeout);
     isClientClosed = true;
     console.log(`Call disconnected: ${callId}`);
-    callLog.endTime = new Date().toISOString();
-    callLog.status = 'COMPLETED';
+    callLog.endTime =
+  new Date().toISOString();
 
-    const duration = Math.round((new Date(callLog.endTime).getTime() - new Date(callLog.startTime).getTime()) / 1000);
-    callLog.durationSeconds = duration;
+callLog.status =
+  'COMPLETED';
 
-    await saveCallLog(callLog);
+const duration =
+  Math.round(
+    (
+      new Date(
+        callLog.endTime
+      ).getTime() -
+      new Date(
+        callLog.startTime
+      ).getTime()
+    ) / 1000
+  );
+
+callLog.durationSeconds =
+  duration;
+
+try {
+  const finalizedRecording =
+    await runtimeRecorder.finalize();
+
+  console.log(
+    `[RECORDING] Runtime recording finalized: ` +
+      `${finalizedRecording.outputPath} ` +
+      `(${finalizedRecording.sizeBytes} bytes, ` +
+      `${finalizedRecording.durationSeconds}s)`
+  );
+} catch (error) {
+  console.error(
+    '[RECORDING] Failed to finalize runtime recording:',
+    error
+  );
+
+  await runtimeRecorder.cleanup();
+}
+
+if (
+  canonicalCallId &&
+  runtimeAgent?.organizationId
+) {
+  try {
+    const inputTokens =
+      providerInputTokens ??
+      Math.round(activeAudioInTokens);
+
+    const outputTokens =
+      providerOutputTokens ??
+      Math.round(activeAudioOutTokens);
+
+    await recordRuntimeConsumption({
+      organizationId:
+        runtimeAgent.organizationId,
+
+      agentId:
+        runtimeAgent.id,
+
+      revisionId:
+        runtimeAgent.revisionId,
+
+      deploymentId:
+        canonicalDeploymentId!,
+
+      callId:
+        canonicalCallId,
+
+      provider:
+        "gemini",
+
+      inputTokens,
+
+      outputTokens,
+
+      totalTokens:
+        inputTokens +
+        outputTokens,
+
+      measurementQuality:
+        providerUsageMetadata
+          ? "measured"
+          : "estimated",
+    });
+  } catch (error) {
+    console.error(
+      "[USAGE] Failed to persist runtime consumption:",
+      error
+    );
+  }
+}
+
+if (canonicalCallId) {
+  const completedCall =
+    await completeCall(
+      runtimeAgent!.organizationId,
+      canonicalCallId,
+      new Date(
+        callLog.endTime
+      )
+    );
+
+  if (!completedCall) {
+    console.warn(
+      `[CALL CONTROL PLANE] ` +
+        `Canonical call could not be completed: ` +
+        `${canonicalCallId}`
+    );
+  }
+
+  if (
+    canonicalTranscriptId &&
+    runtimeAgent?.organizationId
+  ) {
+    const completedTranscript =
+      await completeTranscript(
+        runtimeAgent.organizationId,
+        canonicalTranscriptId
+      );
+
+    if (!completedTranscript) {
+      console.warn(
+        `[TRANSCRIPT CONTROL PLANE] ` +
+          `Canonical transcript could not be completed: ` +
+          `${canonicalTranscriptId}`
+      );
+    }
+  }
+}
+
+await saveCallLog(callLog);
     
     console.log(`[CALL DISCONNECTED & PERSISTED] Call ID: ${callLog.id} | Agent: ${callLog.agentName} | Duration: ${duration}s`);
     console.log(`[CALL TOKEN & AUDIT SUMMARY JSON]:\n${JSON.stringify({
@@ -2053,17 +2453,55 @@ session = await ai.live.connect({
                 if (agentSilenceTimeout) clearTimeout(agentSilenceTimeout);
               }
 
-              // Track official token metrics from usageMetadata if available
+              // Persist the latest provider-reported usage as authoritative
+              // runtime consumption. Local 3.2-token chunk estimates remain
+              // separate telemetry and are never used as provider truth.
               if (message.usageMetadata) {
-                const inTok = message.usageMetadata.promptTokenCount || message.usageMetadata.inputTokenCount || 0;
-                const outTok = message.usageMetadata.candidatesTokenCount || message.usageMetadata.outputTokenCount || 0;
-                if (inTok > activeAudioInTokens) activeAudioInTokens = inTok;
-                if (outTok > activeAudioOutTokens) activeAudioOutTokens = outTok;
+                const inTok =
+                  Number(
+                    message.usageMetadata.promptTokenCount ??
+                    message.usageMetadata.inputTokenCount ??
+                    0
+                  );
+
+                const outTok =
+                  Number(
+                    message.usageMetadata.candidatesTokenCount ??
+                    message.usageMetadata.outputTokenCount ??
+                    0
+                  );
+
+                providerInputTokens =
+                  Number.isFinite(inTok)
+                    ? inTok
+                    : providerInputTokens;
+
+                providerOutputTokens =
+                  Number.isFinite(outTok)
+                    ? outTok
+                    : providerOutputTokens;
+
+                providerUsageMetadata =
+                  message.usageMetadata;
+
                 if (callLog.tokenMetrics) {
-                  callLog.tokenMetrics.inputTokens = Math.round(activeAudioInTokens);
-                  callLog.tokenMetrics.outputTokens = Math.round(activeAudioOutTokens);
-                  callLog.tokenMetrics.totalTokens = callLog.tokenMetrics.inputTokens + callLog.tokenMetrics.outputTokens;
+                  callLog.tokenMetrics.inputTokens =
+                    Math.round(
+                      providerInputTokens ??
+                      activeAudioInTokens
+                    );
+
+                  callLog.tokenMetrics.outputTokens =
+                    Math.round(
+                      providerOutputTokens ??
+                      activeAudioOutTokens
+                    );
+
+                  callLog.tokenMetrics.totalTokens =
+                    callLog.tokenMetrics.inputTokens +
+                    callLog.tokenMetrics.outputTokens;
                 }
+
                 sendCostTelemetry();
               }
 
@@ -2072,10 +2510,29 @@ session = await ai.live.connect({
               if (parts && Array.isArray(parts)) {
                 let chunkFound = false;
                 for (const part of parts) {
-                  if (part.inlineData?.data && clientWs.readyState === WebSocket.OPEN) {
+                  if (part.inlineData?.data) {
+                    runtimeRecorder.appendPcm(
+                      'agent',
+                      Buffer.from(
+                        part.inlineData.data,
+                        'base64'
+                      )
+                    );
+                  }
+
+                  if (
+                    part.inlineData?.data &&
+                    clientWs.readyState === WebSocket.OPEN
+                  ) {
                     chunkFound = true;
                     activeAudioOutTokens += 3.2; // Accurate: 100ms generated PCM audio chunk = ~3.2 tokens (32 tokens/sec)
-                    clientWs.send(JSON.stringify({ type: 'audio', audio: part.inlineData.data }));
+                    clientWs.send(
+                      JSON.stringify({
+                        type: 'audio',
+                        audio:
+                          part.inlineData.data,
+                      })
+                    );
                   }
                 }
                 if (chunkFound) {
@@ -2108,6 +2565,33 @@ session = await ai.live.connect({
                     timestamp: new Date().toLocaleTimeString(),
                   };
                   callLog.transcript.push(entry);
+
+                  if (
+                    canonicalTranscriptId &&
+                    runtimeAgent?.organizationId
+                  ) {
+                    transcriptSequence += 1;
+
+                    await appendTranscriptTurn(
+                      buildRuntimeTranscriptTurn({
+                        organizationId:
+                          runtimeAgent.organizationId,
+                        transcriptId:
+                          canonicalTranscriptId,
+                        sequenceNumber:
+                          transcriptSequence,
+                        speakerRole: "agent",
+                        speakerIdentity:
+                          selectedAgent.name.toUpperCase(),
+                        text: textOutput,
+                        occurredAt:
+                          new Date(),
+                        isFinal:
+                          true,
+                      })
+                    );
+                  }
+
                   if (callLog.tokenMetrics) {
                     callLog.tokenMetrics.outputTokens += Math.ceil(textOutput.length / 4);
                     callLog.tokenMetrics.totalTokens = callLog.tokenMetrics.inputTokens + callLog.tokenMetrics.outputTokens;
@@ -2128,6 +2612,33 @@ session = await ai.live.connect({
                   timestamp: new Date().toLocaleTimeString(),
                 };
                 callLog.transcript.push(entry);
+
+                if (
+                  canonicalTranscriptId &&
+                  runtimeAgent?.organizationId
+                ) {
+                  transcriptSequence += 1;
+
+                  await appendTranscriptTurn(
+                    buildRuntimeTranscriptTurn({
+                      organizationId:
+                        runtimeAgent.organizationId,
+                      transcriptId:
+                        canonicalTranscriptId,
+                      sequenceNumber:
+                        transcriptSequence,
+                      speakerRole: "customer",
+                      speakerIdentity:
+                        "CUSTOMER",
+                      text: inputTranscript,
+                      occurredAt:
+                        new Date(),
+                      isFinal:
+                        true,
+                    })
+                  );
+                }
+
                 if (callLog.tokenMetrics) {
                   callLog.tokenMetrics.inputTokens += Math.ceil(inputTranscript.length / 4);
                   callLog.tokenMetrics.totalTokens = callLog.tokenMetrics.inputTokens + callLog.tokenMetrics.outputTokens;
@@ -2421,6 +2932,45 @@ session = await ai.live.connect({
                       saveOrder(order).catch(err => console.error('Background saveOrder error:', err));
                       callLog.orderId = order.id;
 
+                      if (
+                        canonicalCallId &&
+                        runtimeAgent?.organizationId
+                      ) {
+                        const outcomeKey =
+                          isUpdate
+                            ? "order_updated"
+                            : "order_completed";
+
+                        const outcomeDefinition =
+                          await findOutcomeDefinitionByKey(
+                            runtimeAgent.organizationId,
+                            outcomeKey
+                          );
+
+                        if (outcomeDefinition) {
+                          await assignCallOutcome({
+                            organizationId:
+                              runtimeAgent.organizationId,
+                            callId:
+                              canonicalCallId,
+                            outcomeDefinitionId:
+                              outcomeDefinition.id,
+                            source:
+                              "automatic",
+                            confidence:
+                              1,
+                            metadata: {
+                              orderId:
+                                order.id,
+                              orderNumber:
+                                order.orderNumber,
+                              isOrderUpdate:
+                                isUpdate,
+                            },
+                          });
+                        }
+                      }
+
                       // Enterprise BPO CRM Sync & Kitchen POS Print Queue Event
                       bpoAuditLogs.push({
                         id: `crm_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
@@ -2517,24 +3067,82 @@ session = await ai.live.connect({
             }
           },
           onclose: () => {
-            console.log('Gemini Live session closed for call:', callId);
-            if (!isClientClosed && clientWs.readyState === WebSocket.OPEN) {
-              clientWs.send(JSON.stringify({ type: 'error', message: 'Gemini Live Session Disconnected' }));
-              clientWs.close();
-            }
-          },
-          onerror: (err: any) => {
-            console.error('Gemini Live session error:', err);
-            if (!isClientClosed && clientWs.readyState === WebSocket.OPEN) {
-              clientWs.send(JSON.stringify({ type: 'error', message: 'Gemini Live Session Error' }));
-              clientWs.close();
-            }
-          },
+  console.log('Gemini Live session closed for call:', callId);
+
+  if (
+    !isClientClosed &&
+    clientWs.readyState === WebSocket.OPEN
+  ) {
+    clientWs.send(
+      JSON.stringify({
+        type: 'error',
+        message:
+          'Gemini Live Session Disconnected',
+      })
+    );
+
+    clientWs.close();
+  }
+},
+
+onerror: (err: any) => {
+  console.error(
+    'Gemini Live session error:',
+    err
+  );
+
+  if (
+    canonicalCallId &&
+    runtimeAgent?.organizationId
+  ) {
+    void failCall(
+      runtimeAgent.organizationId,
+      canonicalCallId,
+      'runtime_error',
+      err instanceof Error
+        ? err.message
+        : 'Gemini Live session error'
+    );
+
+    if (canonicalTranscriptId) {
+      void failTranscript(
+        runtimeAgent.organizationId,
+        canonicalTranscriptId
+      );
+    }
+  }
+
+  if (
+    !isClientClosed &&
+    clientWs.readyState === WebSocket.OPEN
+  ) {
+    clientWs.send(
+      JSON.stringify({
+        type: 'error',
+        message:
+          'Gemini Live Session Error',
+      })
+    );
+
+    clientWs.close();
+  }
+},
         },
       });
 
       if (session) {
         console.log(`[LIVE ENGINE] Successfully connected to Gemini Live API with model: ${modelName}`);
+
+      if (
+        canonicalCallId &&
+        runtimeAgent?.organizationId
+      ) {
+        await markCallAnswered(
+          runtimeAgent.organizationId,
+          canonicalCallId,
+          new Date()
+        );
+      }
         break;
       }
     } catch (err: any) {

@@ -5,6 +5,9 @@ import {
 } from "./deployment-service";
 import { validateAgentDeployment } from "./deployment-validation";
 import { createAuditEvent } from "../audit/service";
+import {
+  createOperationalEvent,
+} from "../operations/service";
 
 export async function deployAgent(
   organizationId: string,

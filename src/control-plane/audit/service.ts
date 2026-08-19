@@ -11,7 +11,13 @@ export type AuditAction =
   | "deployment.deploy.failed"
   | "security.authorization.denied"
   | "security.runtime.admission.denied"
-  | "security.runtime.identity_mismatch";
+  | "security.runtime.identity_mismatch"
+  | "recording.accessed"
+  | "recording.integrity_failed"
+  | "recording.storage_failed"
+  | "outcome.assigned"
+  | "outcome.updated"
+  | "outcome.cleared";
 
 export type AuditEvent = {
   id: string;
