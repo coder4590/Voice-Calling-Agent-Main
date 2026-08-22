@@ -14,6 +14,7 @@ import {
 import { voiceProfilesRouter } from "./voice-profiles/router";
 import { phoneNumbersRouter } from "./phone-numbers/router";
 import { operationsRouter } from "./operations/router";
+import { knowledgeRouter } from "./knowledge/router";
 export const apiRouter = Router();
 
 apiRouter.use("/agents", agentsRouter);
@@ -33,6 +34,10 @@ apiRouter.use(
 apiRouter.use(
   "/operations",
   operationsRouter
+);
+apiRouter.use(
+  "/knowledge",
+  knowledgeRouter
 );
 apiRouter.get("/health", (_req, res) => {
   res.json({
