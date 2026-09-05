@@ -13,6 +13,7 @@ import { PhoneNumbersPage } from "@/pages/agents/PhoneNumbersPage";
 import { TestingPage } from "@/pages/agents/TestingPage";
 import { DeploymentsPage } from "@/pages/agents/DeploymentsPage";
 import { CallsPage } from "@/pages/agents/CallsPage";
+import { CallDetailsPage } from "@/pages/agents/CallDetailsPage";
 import { TranscriptsPage } from "@/pages/agents/TranscriptsPage";
 import { RecordingsPage } from "@/pages/agents/RecordingsPage";
 import { OutcomesPage } from "@/pages/agents/OutcomesPage";
@@ -40,6 +41,7 @@ export default function App() {
           <Route path="testing" element={<TestingPage />} />
           <Route path="deployments" element={<DeploymentsPage />} />
           <Route path="calls" element={<CallsPage />} />
+          <Route path="calls/:callId" element={<CallDetailsPage />} />
           <Route path="transcripts" element={<TranscriptsPage />} />
           <Route path="recordings" element={<RecordingsPage />} />
           <Route path="outcomes" element={<OutcomesPage />} />

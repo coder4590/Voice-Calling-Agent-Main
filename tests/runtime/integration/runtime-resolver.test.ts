@@ -13,6 +13,9 @@ import {
   createAgentRevision,
 } from "../../../src/control-plane/agents/revision-service";
 import {
+  createVoiceProfile,
+} from "../../../src/control-plane/agents/voice-profile-service";
+import {
   createAgentDeployment,
 } from "../../../src/control-plane/agents/deployment-service";
 import {
@@ -46,10 +49,24 @@ async function createActiveDeployment(
     configuration,
   });
 
+  const voiceProfile =
+    await createVoiceProfile({
+      organizationId,
+      name: "Runtime Resolver Voice",
+      language: "ur",
+      locale: "ur-PK",
+      dialect: "pakistani",
+      script: "latin",
+      normalization: "none",
+      voice: "Kore",
+      speed: 1,
+    });
+
   const revision =
     await createAgentRevision(
       agent,
-      null
+      null,
+      voiceProfile,
     );
 
   const deployment =

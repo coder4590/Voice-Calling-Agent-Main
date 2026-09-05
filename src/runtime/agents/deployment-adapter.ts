@@ -200,6 +200,11 @@ export function deploymentToRuntimeAgent(
     capabilities: [
       ...contract.capabilities,
     ],
+
+    knowledge: {
+      knowledgeBaseId:
+        contract.knowledge.knowledgeBaseId,
+    },
   };
 
   const runtimeFieldMappings = [

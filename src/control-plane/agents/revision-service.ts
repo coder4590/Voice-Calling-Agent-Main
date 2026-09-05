@@ -112,6 +112,19 @@ export async function createAgentRevision(
     nextRevisionResult.rows[0].next_revision
   );
 
+  const configuredCapabilities =
+    agent.configuration.enabled_capabilities;
+
+  const capabilities: AgentCapability[] =
+    Array.isArray(configuredCapabilities)
+      ? configuredCapabilities.filter(
+          (capability): capability is AgentCapability =>
+            agentType.capabilities.includes(
+              capability as AgentCapability,
+            ),
+        )
+      : [...agentType.capabilities];
+
   const result = await db.query(
     `
       INSERT INTO agent_revisions (
@@ -150,7 +163,7 @@ export async function createAgentRevision(
       agentType.key,
       agentType.version,
       JSON.stringify(agent.configuration),
-      JSON.stringify(agentType.capabilities),
+      JSON.stringify(capabilities),
       agentType.runtimeProfile,
       JSON.stringify(
         voiceProfile

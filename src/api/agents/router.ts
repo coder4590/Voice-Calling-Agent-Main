@@ -15,16 +15,23 @@ import {
   createAgent,
   findAgent,
   listAgents,
-  updateAgent,
 } from "../../control-plane/agents/service";
 import {
+  updateAgentAndCreateRevision,
+} from "../../control-plane/agents/update-service";
+import {
   listAgentRevisions,
+  createAgentRevision,
 } from "../../control-plane/agents/revision-service";
 import {
   checkAgentReadiness,
 } from "../../control-plane/agents/readiness";
 import {
+  getAgentIdeState,
+} from "../../control-plane/agents/agent-ide-state";
+import {
   listAuditEvents,
+  createAuditEvent,
 } from "../../control-plane/audit/service";
 import {
   createTestExecution,
@@ -389,6 +396,35 @@ agentsRouter.get(
 );
 
 agentsRouter.get(
+  "/:agentId/ide-state",
+  requireAuthentication,
+  requireOrganizationAccess,
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const state = await getAgentIdeState(
+        req.organization!.id,
+        req.params.agentId,
+      );
+
+      if (!state) {
+        res.status(404).json({
+          error: "not_found",
+          message: "Agent not found",
+        });
+        return;
+      }
+
+      res.json({ state });
+    } catch {
+      res.status(500).json({
+        error: "internal_server_error",
+        message: "Failed to load Agent IDE state",
+      });
+    }
+  },
+);
+
+agentsRouter.get(
   "/:agentId/readiness",
   requireAuthentication,
   requireOrganizationAccess,
@@ -499,8 +535,27 @@ agentsRouter.post(
             req.user?.id ?? null,
         });
 
+      const result =
+        await updateAgentAndCreateRevision(
+          organizationId,
+          agent.id,
+          {
+            configuration: {
+              ...agent.configuration,
+              voiceProfileId: profile.id,
+            },
+          },
+          req.user?.id ?? null,
+        );
+
       res.status(201).json({
         voiceProfile: profile,
+        revision: result.revision,
+      });
+
+      res.status(201).json({
+        voiceProfile: profile,
+        revision: result.revision,
       });
     } catch (error) {
       const message =
@@ -652,18 +707,33 @@ agentsRouter.patch(
         return;
       }
 
-      const agent = await updateAgent(
-        organizationId,
-        agentId,
-        {
-          name: name !== undefined ? name.trim() : undefined,
-          description,
-          configuration,
-          status,
-        }
-      );
+      const result =
+        await updateAgentAndCreateRevision(
+          organizationId,
+          agentId,
+          {
+            name:
+              name !== undefined
+                ? name.trim()
+                : undefined,
+            description,
+            configuration,
+            status,
+          },
+          req.user?.id ?? null,
+        );
 
-      if (!agent) {
+      res.json({
+        agent: result.agent,
+        revision: result.revision,
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Failed to update agent";
+
+      if (message.startsWith("Agent not found:")) {
         res.status(404).json({
           error: "not_found",
           message: "Agent not found",
@@ -671,15 +741,7 @@ agentsRouter.patch(
         return;
       }
 
-      res.json({
-        agent,
-      });
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Failed to update agent";
-    if (message.startsWith("Invalid agent status transition:")) {
+      if (message.startsWith("Invalid agent status transition:")) {
         res.status(409).json({
           error: "invalid_agent_status_transition",
           message,

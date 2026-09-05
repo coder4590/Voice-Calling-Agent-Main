@@ -30,6 +30,10 @@ export type TestRuntimeAgent = {
 
   status: "active";
   capabilities: AgentCapability[];
+
+  knowledge: {
+    knowledgeBaseId: string | null;
+  };
 };
 
 export function testExecutionToRuntimeAgent(
@@ -178,6 +182,11 @@ export function testExecutionToRuntimeAgent(
     capabilities: [
       ...contract.capabilities,
     ],
+
+    knowledge: {
+      knowledgeBaseId:
+        contract.knowledge.knowledgeBaseId,
+    },
   };
 
   const optionalConfiguration = {

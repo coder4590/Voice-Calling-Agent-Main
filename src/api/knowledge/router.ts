@@ -4,7 +4,16 @@ import {
   requireOrganizationAccess,
   type AuthenticatedRequest,
 } from "../auth/middleware";
-import { createKnowledgeBase, createKnowledgeDocument, createKnowledgeSource, getKnowledgeBase, listKnowledgeBasesForOrganization, listKnowledgeDocuments, listKnowledgeSources } from "../../control-plane/knowledge/service";
+import {
+  createKnowledgeBase,
+  createKnowledgeDocument,
+  createKnowledgeSource,
+  getKnowledgeBase,
+  listKnowledgeBasesForOrganization,
+  listKnowledgeDocuments,
+  listKnowledgeSources,
+} from "../../control-plane/knowledge/service";
+import { ingestKnowledgeDocument } from "../../control-plane/knowledge/ingestion-service";
 
 export const knowledgeRouter = express.Router();
 knowledgeRouter.use(
@@ -118,3 +127,67 @@ knowledgeRouter.get("/knowledge-bases/:knowledgeBaseId/documents", async (reques
     response.status(400).json({ error: error instanceof Error ? error.message : "Failed to list knowledge documents" });
   }
 });
+
+knowledgeRouter.post(
+  "/knowledge-bases/:knowledgeBaseId/documents/:documentId/ingest",
+  async (
+    request: AuthenticatedRequest,
+    response: Response,
+  ) => {
+    try {
+      const organizationId =
+        organizationIdFromRequest(request);
+
+      const knowledgeBaseId =
+        requiredString(
+          request.params.knowledgeBaseId,
+          "knowledgeBaseId",
+        );
+
+      const documentId =
+        requiredString(
+          request.params.documentId,
+          "documentId",
+        );
+
+      const document =
+        await listKnowledgeDocuments(
+          organizationId,
+          knowledgeBaseId,
+        );
+
+      const exists =
+        document.some(
+          (item) => item.id === documentId,
+        );
+
+      if (!exists) {
+        return response
+          .status(404)
+          .json({
+            error: "Knowledge document not found",
+          });
+      }
+
+      const result =
+        await ingestKnowledgeDocument(
+          organizationId,
+          documentId,
+        );
+
+      return response.json({
+        ingestion: result,
+      });
+    } catch (error) {
+      return response
+        .status(400)
+        .json({
+          error:
+            error instanceof Error
+              ? error.message
+              : "Failed to ingest knowledge document",
+        });
+    }
+  },
+);
+

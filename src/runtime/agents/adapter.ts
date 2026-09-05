@@ -25,6 +25,10 @@ export type RuntimeAgent = {
 
   status: Agent["status"];
   capabilities: AgentCapability[];
+
+  knowledge: {
+    knowledgeBaseId: string | null;
+  };
 };
 
 export function toRuntimeAgent(agent: Agent): RuntimeAgent {
@@ -105,6 +109,13 @@ export function toRuntimeAgent(agent: Agent): RuntimeAgent {
     businessName,
     status: agent.status,
     capabilities: [...agentType.capabilities],
+
+    knowledge: {
+      knowledgeBaseId:
+        typeof configuration.knowledgeBaseId === "string"
+          ? configuration.knowledgeBaseId
+          : null,
+    },
   };
 
   if (businessDescription !== undefined) {

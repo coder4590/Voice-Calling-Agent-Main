@@ -10,6 +10,9 @@ import {
   getAgentDeployment,
   type AgentDeployment,
 } from "./deployment-service";
+import {
+  checkAgentKnowledgeReadiness,
+} from "./knowledge-readiness";
 
 export type DeploymentValidationIssue = {
   code:
@@ -141,6 +144,27 @@ export async function validateAgentDeployment(
           code: "CAPABILITIES_MISSING",
           message:
             `Agent type has no runtime capabilities: ${agentType.key}:v${agentType.version}`,
+        });
+      }
+    }
+
+    const knowledgeReadiness =
+      await checkAgentKnowledgeReadiness(
+        organizationId,
+        {
+          id: revision.agentId,
+          configuration: revision.configuration,
+        },
+      );
+
+    if (
+      knowledgeReadiness.knowledgeBaseId &&
+      !knowledgeReadiness.ready
+    ) {
+      for (const issue of knowledgeReadiness.issues) {
+        issues.push({
+          code: "INVALID_CONFIGURATION",
+          message: `Knowledge base is not ready: ${issue}`,
         });
       }
     }

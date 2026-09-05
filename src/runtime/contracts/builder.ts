@@ -28,6 +28,10 @@ export type RuntimeContractInput = {
 
   configuration: Record<string, unknown>;
   capabilities: AgentCapability[];
+
+  knowledge?: {
+    knowledgeBaseId: string | null;
+  };
 };
 
 export function buildRuntimeContract(
@@ -64,6 +68,11 @@ export function buildRuntimeContract(
     },
 
     capabilities: [...input.capabilities],
+
+    knowledge: {
+      knowledgeBaseId:
+        input.knowledge?.knowledgeBaseId ?? null,
+    },
   };
 }
 

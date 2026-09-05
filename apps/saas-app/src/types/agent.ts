@@ -56,3 +56,67 @@ export type UpdateAgentResult = {
   agent: Agent;
   revision?: AgentRevision;
 };
+
+
+export type AgentIdeStepState =
+  | "complete"
+  | "action_required"
+  | "locked";
+
+export type AgentIdeStep = {
+  key:
+    | "behavior"
+    | "voice"
+    | "knowledge"
+    | "tools"
+    | "channels"
+    | "testing"
+    | "deployment";
+  label: string;
+  description: string;
+  route: string;
+  state: AgentIdeStepState;
+  reason: string | null;
+};
+
+export type AgentIdeState = {
+  agentId: string;
+  readiness: AgentReadiness;
+
+  revision: {
+    id: string | null;
+    number: number | null;
+  };
+
+  testing: {
+    status:
+      | "not_tested"
+      | "pending"
+      | "running"
+      | "passed"
+      | "failed"
+      | "stale";
+    executionId: string | null;
+    revisionId: string | null;
+  };
+
+  deployment: {
+    status:
+      | "not_deployed"
+      | "deploying"
+      | "live"
+      | "failed"
+      | "stale";
+    deploymentId: string | null;
+    revisionId: string | null;
+  };
+
+  steps: AgentIdeStep[];
+
+  nextAction: {
+    key: AgentIdeStep["key"];
+    label: string;
+    route: string;
+    reason: string;
+  };
+};

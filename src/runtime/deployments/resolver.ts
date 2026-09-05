@@ -126,5 +126,12 @@ export async function resolveRuntimeDeployment(
     capabilities: [
       ...deployment.capabilities,
     ],
+
+    knowledge: {
+      knowledgeBaseId:
+        typeof deployment.configuration?.knowledgeBaseId === "string"
+          ? deployment.configuration.knowledgeBaseId
+          : null,
+    },
   });
 }

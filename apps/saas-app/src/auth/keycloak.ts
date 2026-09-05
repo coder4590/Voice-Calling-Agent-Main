@@ -18,47 +18,88 @@ const keycloak = new Keycloak({
 });
 
 let initialized = false;
+let initializationPromise: Promise<void> | null = null;
 
-function organizationIdFromToken(): string | null {
-  const claims =
-    keycloak.tokenParsed as
-      | Record<string, unknown>
-      | undefined;
+async function resolveOrganizationIdFromBackend(
+  accessToken: string,
+): Promise<string> {
+  const response = await fetch("/api/me", {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+    credentials: "include",
+  });
 
-  if (!claims) return null;
+  if (!response.ok) {
+    let message = `Failed to load organization context (${response.status}).`;
 
-  const direct = claims.organization_id;
-  if (typeof direct === "string" && direct.trim()) {
-    return direct;
+    try {
+      const body = (await response.json()) as {
+        message?: string;
+      };
+
+      if (body.message) {
+        message = body.message;
+      }
+    } catch {
+      // Keep the HTTP-status message.
+    }
+
+    throw new Error(message);
   }
 
-  const camel = claims.organizationId;
-  if (typeof camel === "string" && camel.trim()) {
-    return camel;
+  const body = (await response.json()) as {
+    organizations?: Array<{
+      organization_id: string;
+      organization_name: string;
+      organization_slug: string;
+      role: string;
+    }>;
+  };
+
+  const organization = body.organizations?.[0];
+
+  if (!organization?.organization_id) {
+    throw new Error(
+      "The authenticated user does not belong to any organization.",
+    );
   }
 
-  return null;
+  return organization.organization_id;
 }
 
 export async function initializeApp2Auth(): Promise<void> {
-  if (initialized) return;
-
-  const authenticated = await keycloak.init({
-    onLoad: "check-sso",
-    pkceMethod: "S256",
-    checkLoginIframe: false,
-  });
-
-  initialized = true;
-
-  if (!authenticated) {
-    await keycloak.login({
-      redirectUri: window.location.href,
-    });
+  if (initialized) {
     return;
   }
 
-  await refreshApp2Token();
+  if (initializationPromise) {
+    return initializationPromise;
+  }
+
+  initializationPromise = (async () => {
+    const authenticated = await keycloak.init({
+      onLoad: "check-sso",
+      pkceMethod: "S256",
+      checkLoginIframe: false,
+    });
+
+    if (!authenticated) {
+      await keycloak.login({
+        redirectUri: window.location.href,
+      });
+      return;
+    }
+
+    await refreshApp2Token();
+    initialized = true;
+  })();
+
+  try {
+    await initializationPromise;
+  } finally {
+    initializationPromise = null;
+  }
 }
 
 export async function refreshApp2Token(): Promise<string> {
@@ -76,12 +117,14 @@ export async function refreshApp2Token(): Promise<string> {
     );
   }
 
-  const organizationId = organizationIdFromToken();
+  let organizationId =
+    getApp2OrganizationId();
 
   if (!organizationId) {
-    throw new Error(
-      "Keycloak token does not contain an organization ID.",
-    );
+    organizationId =
+      await resolveOrganizationIdFromBackend(
+        keycloak.token,
+      );
   }
 
   const session: App2Session = {
@@ -99,6 +142,32 @@ export async function refreshApp2Token(): Promise<string> {
   );
 
   return keycloak.token;
+}
+
+export function getApp2AccessToken(): string {
+  try {
+    const session =
+      localStorage.getItem(
+        "control_plane_session",
+      );
+
+    if (session) {
+      const parsed = JSON.parse(session) as {
+        accessToken?: string;
+      };
+
+      if (
+        typeof parsed.accessToken === "string" &&
+        parsed.accessToken
+      ) {
+        return parsed.accessToken;
+      }
+    }
+  } catch {
+    // Fall through to the Keycloak session.
+  }
+
+  return "";
 }
 
 export function getApp2OrganizationId(): string {

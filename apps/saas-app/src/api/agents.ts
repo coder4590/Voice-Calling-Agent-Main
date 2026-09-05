@@ -1,10 +1,12 @@
 import { apiFetch } from "./client";
 import type {
+  AgentIdeState,
   Agent,
   AgentReadiness,
   AgentRevision,
   CreateAgentInput,
   UpdateAgentInput,
+  UpdateAgentResult,
 } from "@/types/agent";
 
 export async function listAgents(): Promise<Agent[]> {
@@ -32,15 +34,16 @@ export async function createAgent(
 export async function updateAgent(
   agentId: string,
   input: UpdateAgentInput,
-): Promise<Agent> {
-  const result = await apiFetch<{ agent: Agent }>(
+): Promise<UpdateAgentResult> {
+  const result = await apiFetch<UpdateAgentResult>(
     `/api/agents/${encodeURIComponent(agentId)}`,
     {
       method: "PATCH",
       body: JSON.stringify(input),
     },
   );
-  return result.agent;
+
+  return result;
 }
 
 export async function listAgentRevisions(
@@ -59,4 +62,15 @@ export async function getAgentReadiness(
     `/api/agents/${encodeURIComponent(agentId)}/readiness`,
   );
   return result.readiness;
+}
+
+
+export async function getAgentIdeState(
+  agentId: string,
+): Promise<AgentIdeState> {
+  const result = await apiFetch<{ state: AgentIdeState }>(
+    `/api/agents/${encodeURIComponent(agentId)}/ide-state`,
+  );
+
+  return result.state;
 }

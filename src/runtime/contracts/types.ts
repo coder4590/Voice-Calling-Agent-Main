@@ -43,6 +43,10 @@ export type RuntimeContract = {
 
   configuration: Record<string, unknown>;
   capabilities: AgentCapability[];
+
+  knowledge: {
+    knowledgeBaseId: string | null;
+  };
 };
 
 export function isRuntimeContract(
@@ -87,6 +91,13 @@ export function isRuntimeContract(
     !!contract.configuration &&
     typeof contract.configuration === "object" &&
     !Array.isArray(contract.configuration) &&
-    Array.isArray(contract.capabilities)
+    Array.isArray(contract.capabilities) &&
+    !!contract.knowledge &&
+    typeof contract.knowledge === "object" &&
+    !Array.isArray(contract.knowledge) &&
+    (
+      (contract.knowledge as Record<string, unknown>).knowledgeBaseId === null ||
+      typeof (contract.knowledge as Record<string, unknown>).knowledgeBaseId === "string"
+    )
   );
 }

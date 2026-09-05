@@ -6,13 +6,23 @@ import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { GoogleGenAI, Modality, Type } from '@google/genai';
 import dotenv from 'dotenv';
-import { createServer as createViteServer } from 'vite';
 import { apiRouter } from './src/api/router.js';
 import { findAgent } from './src/control-plane/agents/service.js';
 import { toRuntimeAgent } from './src/runtime/agents/adapter.js';
 import type { TestRuntimeAgent } from './src/runtime/agents/test-adapter.js';
 import { resolveRuntimeAgent } from './src/runtime/deployments/runtime-resolver.js';
 import { resolveTestRuntimeAgent } from './src/runtime/deployments/test-runtime-resolver.js';
+import {
+  updateTestExecutionStatus,
+} from './src/control-plane/agents/test-execution-service.js';
+import { verifyKeycloakToken } from './src/auth/keycloak/verifier.js';
+import {
+  findUserByKeycloakSubject,
+} from './src/auth/user-identity.js';
+import {
+  findOrganizationMembership,
+} from './src/control-plane/authorization/service.js';
+
 import {
   createCall,
   markCallAnswered,
@@ -40,6 +50,9 @@ import {
   canAgentUseTool,
   getAllowedRuntimeToolNames,
 } from './src/runtime/agents/capabilities.js';
+import {
+  searchKnowledge,
+} from './src/control-plane/knowledge/retrieval-service.js';
 
 import {
   resolveRuntimeContract,
@@ -1307,6 +1320,8 @@ setInterval(() => {
 wss.on('connection', async (clientWs: any, req) => {
   clientWs.isAlive = true;
   let isClientClosed = false;
+  let runtimeTestFailed = false;
+  let testExecutionTimeout: ReturnType<typeof setTimeout> | null = null;
 
   clientWs.on('pong', () => {
     clientWs.isAlive = true;
@@ -1336,7 +1351,7 @@ const deploymentId =
     'deployment_id'
   );
 
-const organizationId =
+const suppliedOrganizationId =
   urlObj.searchParams.get(
     'organization_id'
   );
@@ -1351,6 +1366,14 @@ const testExecutionId =
     'test_execution_id'
   );
 
+const accessToken =
+  urlObj.searchParams.get(
+    'access_token'
+  );
+
+let organizationId =
+  suppliedOrganizationId;
+
 const restaurantId =
   (
     urlObj.searchParams.get('restaurant_id') ||
@@ -1364,7 +1387,119 @@ const restaurantId =
 let runtimeContract:
   | Awaited<ReturnType<typeof resolveRuntimeContract>>
   | null = null;
-  if (
+  if (testExecutionId) {
+  if (!accessToken) {
+    console.warn(
+      '[RUNTIME TEST] access_token is required for test runtime'
+    );
+
+    if (clientWs.readyState === WebSocket.OPEN) {
+      clientWs.send(
+        JSON.stringify({
+          type: 'error',
+          message: 'access_token is required for test runtime',
+        })
+      );
+      clientWs.close();
+    }
+
+    return;
+  }
+
+  try {
+    const claims =
+      await verifyKeycloakToken(accessToken);
+
+    const user =
+      await findUserByKeycloakSubject(
+        claims.sub
+      );
+
+    if (!user || user.status !== 'active') {
+      throw new Error(
+        'Authenticated user is not active'
+      );
+    }
+
+    const {
+      db: runtimeDb,
+    } = await import(
+      './src/db/postgres/client.js'
+    );
+
+    const executionResult =
+      await runtimeDb.query(
+        `
+          SELECT
+            id,
+            organization_id,
+            agent_id,
+            revision_id
+          FROM test_executions
+          WHERE id = $1
+          LIMIT 1
+        `,
+        [testExecutionId]
+      );
+
+    const execution =
+      executionResult.rows[0];
+
+    if (!execution) {
+      throw new Error(
+        'Test execution not found'
+      );
+    }
+
+    const membership =
+      await findOrganizationMembership(
+        user.id,
+        execution.organization_id
+      );
+
+    if (!membership) {
+      throw new Error(
+        'User does not belong to the test execution organization'
+      );
+    }
+
+    if (
+      suppliedOrganizationId &&
+      suppliedOrganizationId !==
+        execution.organization_id
+    ) {
+      throw new Error(
+        'Organization context does not match test execution'
+      );
+    }
+
+    organizationId =
+      execution.organization_id;
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : 'WebSocket authentication failed';
+
+    console.warn(
+      `[RUNTIME TEST] WebSocket authentication denied: ${message}`
+    );
+
+    if (clientWs.readyState === WebSocket.OPEN) {
+      clientWs.send(
+        JSON.stringify({
+          type: 'error',
+          message,
+        })
+      );
+      clientWs.close();
+    }
+
+    return;
+  }
+}
+
+if (
   phoneNumber &&
   deploymentId
 ) {
@@ -1472,11 +1607,37 @@ let runtimeContract:
           organizationId,
           testExecutionId
         );
-      runtimeContract =
-        await resolveRuntimeContract(
-          organizationId,
-          deploymentId
-        );
+
+      await updateTestExecutionStatus(
+        organizationId,
+        testExecutionId,
+        'running'
+      );
+
+      testExecutionTimeout = setTimeout(() => {
+        if (
+          clientWs.readyState ===
+          WebSocket.OPEN
+        ) {
+          console.log(
+            `[RUNTIME TEST] Hard 60-second limit reached for test execution ${testExecutionId}`
+          );
+
+          clientWs.send(
+            JSON.stringify({
+              type: 'test_timeout',
+              message:
+                'The playground test reached its 60-second limit.',
+            })
+          );
+
+          clientWs.close(
+            1000,
+            'test_execution_timeout'
+          );
+        }
+      }, 60_000);
+
       console.log(
         `[RUNTIME TEST] Resolved test execution ${testExecutionId} for organization ${organizationId}`
       );
@@ -2103,6 +2264,30 @@ activeCalls.set(
 
   clientWs.on('close', async () => {
 
+    if (testExecutionTimeout) {
+      clearTimeout(
+        testExecutionTimeout
+      );
+      testExecutionTimeout = null;
+    }
+
+    if (testExecutionId && organizationId) {
+      try {
+        await updateTestExecutionStatus(
+          organizationId,
+          testExecutionId,
+          runtimeTestFailed
+            ? 'failed'
+            : 'completed'
+        );
+      } catch (error) {
+        console.warn(
+          '[RUNTIME TEST] Failed to finalize test execution:',
+          error
+        );
+      }
+    }
+
     clearInterval(silenceCheckInterval);
     clearInterval(costTelemetryInterval);
     clearInterval(heartbeatInterval);
@@ -2434,6 +2619,22 @@ session = await ai.live.connect({
           properties: {},
         },
       },
+      {
+        name: 'search_knowledge',
+        description:
+          'Searches the connected knowledge base for relevant business information. Use this when the customer asks about information that may be contained in the business knowledge base.',
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            query: {
+              type: Type.STRING,
+              description:
+                'The customer question or information to search for.',
+            },
+          },
+          required: ['query'],
+        },
+      },
     ].filter(
       (tool: any) =>
         typeof tool.name === 'string' &&
@@ -2692,7 +2893,130 @@ session = await ai.live.connect({
 
                       continue;
                     }
-                    if (call.name === 'query_menu_catalog') {
+                    if (call.name === 'search_knowledge') {
+                      const args = call.args || {};
+                      const query =
+                        typeof args.query === 'string'
+                          ? args.query.trim()
+                          : '';
+
+                      const knowledgeBaseId =
+                        runtimeContract?.knowledge?.knowledgeBaseId ?? null;
+
+                      if (!knowledgeBaseId) {
+                        if (session && !isClientClosed) {
+                          await session.sendToolResponse({
+                            functionResponses: [
+                              {
+                                name: call.name,
+                                id: call.id,
+                                response: {
+                                  output: {
+                                    status: 'NO_KNOWLEDGE_BASE',
+                                    message:
+                                      'No knowledge base is connected to this agent.',
+                                    results: [],
+                                  },
+                                },
+                              },
+                            ],
+                          });
+                        }
+
+                        continue;
+                      }
+
+                      if (!query) {
+                        if (session && !isClientClosed) {
+                          await session.sendToolResponse({
+                            functionResponses: [
+                              {
+                                name: call.name,
+                                id: call.id,
+                                response: {
+                                  output: {
+                                    status: 'INVALID_QUERY',
+                                    message:
+                                      'Knowledge search query is empty.',
+                                    results: [],
+                                  },
+                                },
+                              },
+                            ],
+                          });
+                        }
+
+                        continue;
+                      }
+
+                      const knowledgeConfig =
+                        runtimeContract?.configuration ?? {};
+
+                      const configuredLimit =
+                        typeof knowledgeConfig.knowledgeSearchLimit === 'number'
+                          ? knowledgeConfig.knowledgeSearchLimit
+                          : 5;
+
+                      const configuredSimilarity =
+                        typeof knowledgeConfig.knowledgeMinSimilarity === 'number'
+                          ? knowledgeConfig.knowledgeMinSimilarity
+                          : 0.35;
+
+                      const results = await searchKnowledge(
+                        runtimeAgent?.organizationId ??
+                          runtimeContract.organizationId,
+                        knowledgeBaseId,
+                        query,
+                        {
+                          limit: Math.min(
+                            Math.max(configuredLimit, 1),
+                            20,
+                          ),
+                          minSimilarity: Math.min(
+                            Math.max(configuredSimilarity, 0),
+                            1,
+                          ),
+                        },
+                      );
+
+                      if (session && !isClientClosed) {
+                        await session.sendToolResponse({
+                          functionResponses: [
+                            {
+                              name: call.name,
+                              id: call.id,
+                              response: {
+                                output: {
+                                  status:
+                                    results.length > 0
+                                      ? 'SUCCESS'
+                                      : 'NO_RESULTS',
+                                  query,
+                                  knowledge_base_id:
+                                    knowledgeBaseId,
+                                  result_count:
+                                    results.length,
+                                  results: results.map((result) => ({
+                                    chunk_id: result.chunkId,
+                                    document_id: result.documentId,
+                                    content: result.contentText,
+                                    similarity: Number(
+                                      result.similarity,
+                                    ),
+                                    metadata: result.metadata,
+                                  })),
+                                  message:
+                                    results.length > 0
+                                      ? 'Relevant knowledge retrieved. Answer the customer using the retrieved information.'
+                                      : 'No relevant knowledge was found. Do not invent an answer from the knowledge base.',
+                                },
+                              },
+                            },
+                          ],
+                        });
+                      }
+
+                    } else if (call.name === 'query_menu_catalog') {
                       const args = call.args || {};
                       const query = (args.category_or_item_query || '').toLowerCase().trim();
                       const menuList = ALL_RESTAURANTS_MENUS[selectedRestaurant.id as RestaurantId] || CHATKHARA_MENU;
@@ -3086,6 +3410,8 @@ session = await ai.live.connect({
 },
 
 onerror: (err: any) => {
+  runtimeTestFailed = true;
+
   console.error(
     'Gemini Live session error:',
     err
@@ -3226,21 +3552,6 @@ async function startServer() {
 
   // Initialize MongoDB connection or fallback local JSON store
   await initDatabase();
-
-  // Serve Frontend Vite app
-  if (process.env.NODE_ENV !== 'production') {
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
-  }
 
   // Handle HTTP Upgrade requests for WebSocket connections
   httpServer.on('upgrade', (request, socket, head) => {

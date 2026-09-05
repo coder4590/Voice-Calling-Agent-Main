@@ -10,6 +10,9 @@ import { db } from "../../../src/db/postgres/client";
 import { runPostgresMigrations } from "../../../src/db/postgres/migrator";
 import { createAgent } from "../../../src/control-plane/agents/service";
 import { createAgentRevision } from "../../../src/control-plane/agents/revision-service";
+import {
+  createVoiceProfile,
+} from "../../../src/control-plane/agents/voice-profile-service";
 import { createAgentDeployment } from "../../../src/control-plane/agents/deployment-service";
 import { deployAgent } from "../../../src/control-plane/agents/deployment-orchestrator";
 import { resolveRuntimeAgent } from "../../../src/runtime/deployments/runtime-resolver";
@@ -41,10 +44,25 @@ async function createDeployment(
     configuration,
   });
 
-  const revision = await createAgentRevision(
-    agent,
-    null
-  );
+  const voiceProfile =
+    await createVoiceProfile({
+      organizationId,
+      name: "Server Runtime Voice",
+      language: "ur",
+      locale: "ur-PK",
+      dialect: "pakistani",
+      script: "latin",
+      normalization: "none",
+      voice: "Kore",
+      speed: 1,
+    });
+
+  const revision =
+    await createAgentRevision(
+      agent,
+      null,
+      voiceProfile,
+    );
 
   const deployment =
     await createAgentDeployment(

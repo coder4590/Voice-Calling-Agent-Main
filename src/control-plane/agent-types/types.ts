@@ -13,7 +13,8 @@ export type AgentCapability =
   | "inventory.check"
   | "order.create"
   | "order.update"
-  | "promotion.apply";
+  | "promotion.apply"
+  | "knowledge.search";
 
 export type AgentConfigurationFieldType =
   | "text"

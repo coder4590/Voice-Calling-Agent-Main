@@ -5,6 +5,7 @@ const TOOL_CAPABILITIES: Record<string, AgentCapability[]> = {
   check_item_stock: ["inventory.check"],
   place_order: ["order.create", "order.update"],
   apply_promo_code: ["promotion.apply"],
+  search_knowledge: ["knowledge.search"],
 };
 
 export function getCapabilitiesForTool(

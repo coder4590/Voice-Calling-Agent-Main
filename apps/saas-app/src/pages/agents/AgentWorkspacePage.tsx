@@ -6,8 +6,8 @@ import {
 } from "lucide-react";
 import { NavLink, Outlet, useNavigate, useParams } from "react-router-dom";
 import { useEffect, useState } from "react";
-import { getAgent, getAgentReadiness } from "@/api/agents";
-import type { Agent, AgentReadiness } from "@/types/agent";
+import { getAgent, getAgentIdeState } from "@/api/agents";
+import type { Agent, AgentIdeState } from "@/types/agent";
 
 type AgentNavGroup = {
   label: string;
@@ -69,7 +69,7 @@ export function AgentWorkspacePage() {
   const { agentId } = useParams();
   const navigate = useNavigate();
   const [agent, setAgent] = useState<Agent | null>(null);
-  const [readiness, setReadiness] = useState<AgentReadiness | null>(null);
+  const [ideState, setIdeState] = useState<AgentIdeState | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -77,11 +77,11 @@ export function AgentWorkspacePage() {
     if (!agentId) return;
     let cancelled = false;
 
-    Promise.all([getAgent(agentId), getAgentReadiness(agentId)])
-      .then(([loadedAgent, loadedReadiness]) => {
+    Promise.all([getAgent(agentId), getAgentIdeState(agentId)])
+      .then(([loadedAgent, loadedIdeState]) => {
         if (cancelled) return;
         setAgent(loadedAgent);
-        setReadiness(loadedReadiness);
+        setIdeState(loadedIdeState);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -136,15 +136,40 @@ export function AgentWorkspacePage() {
           </div>
         </div>
         <div className="agent-workspace-actions">
-          <div className={`readiness-chip ${readiness?.ready ? "ready" : "warning"}`}>
-            <span /> {readiness?.ready ? "Ready" : "Needs setup"}
+          <div
+            className={`readiness-chip ${
+              ideState?.nextAction.key === "testing" ||
+              ideState?.nextAction.key === "deployment"
+                ? "ready"
+                : "warning"
+            }`}
+          >
+            <span />
+            {ideState?.nextAction.label || "Loading state"}
           </div>
-          <NavLink className="secondary-button" to={`/app/agents/${agentId}/testing`}>
-            <Play size={15} /> Test
-          </NavLink>
-          <NavLink className="primary-button" to={`/app/agents/${agentId}/deployments`}>
-            <Rocket size={15} /> Deploy
-          </NavLink>
+
+          {ideState?.nextAction.key === "testing" ? (
+            <NavLink
+              className="secondary-button"
+              to={`/app/agents/${agentId}/testing`}
+            >
+              <Play size={15} /> Test
+            </NavLink>
+          ) : ideState?.nextAction.key === "deployment" ? (
+            <NavLink
+              className="primary-button"
+              to={`/app/agents/${agentId}/deployments`}
+            >
+              <Rocket size={15} /> Deploy
+            </NavLink>
+          ) : (
+            <NavLink
+              className="primary-button"
+              to={`/app/agents/${agentId}/${ideState?.nextAction.route || ""}`}
+            >
+              <Wrench size={15} /> Continue setup
+            </NavLink>
+          )}
         </div>
       </header>
 
@@ -153,22 +178,57 @@ export function AgentWorkspacePage() {
           {groups.map((group) => (
             <section className="agent-nav-group" key={group.label}>
               <div className="agent-subnav-label">{group.label}</div>
-              {group.items.map(([label, suffix, Icon]) => (
-                <NavLink
-                  key={label}
-                  end={!suffix}
-                  to={suffix ? `/app/agents/${agentId}/${suffix}` : `/app/agents/${agentId}`}
-                  className={({ isActive }) => `agent-subnav-item${isActive ? " active" : ""}`}
-                >
-                  <Icon size={15} strokeWidth={1.8} />
-                  <span>{label}</span>
-                </NavLink>
-              ))}
+              {group.items.map(([label, suffix, Icon]) => {
+                const step = ideState?.steps.find(
+                  (item) =>
+                    item.route === suffix ||
+                    (item.key === "channels" && suffix === "phone-numbers"),
+                );
+
+                const locked = step?.state === "locked";
+                const active = !suffix
+                  ? window.location.pathname === `/app/agents/${agentId}`
+                  : window.location.pathname === `/app/agents/${agentId}/${suffix}`;
+
+                if (locked) {
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      className="agent-subnav-item locked"
+                      disabled
+                      title={step.reason || "Complete the previous step first."}
+                    >
+                      <Icon size={15} strokeWidth={1.8} />
+                      <span>{label}</span>
+                      <span className="agent-nav-lock">Locked</span>
+                    </button>
+                  );
+                }
+
+                return (
+                  <NavLink
+                    key={label}
+                    end={!suffix}
+                    to={
+                      suffix
+                        ? `/app/agents/${agentId}/${suffix}`
+                        : `/app/agents/${agentId}`
+                    }
+                    className={() =>
+                      `agent-subnav-item${active ? " active" : ""}`
+                    }
+                  >
+                    <Icon size={15} strokeWidth={1.8} />
+                    <span>{label}</span>
+                  </NavLink>
+                );
+              })}
             </section>
           ))}
         </aside>
         <main className="agent-workspace-content">
-          <Outlet context={{ agent, readiness, setAgent }} />
+          <Outlet context={{ agent, readiness: ideState?.readiness ?? null, ideState, setAgent }} />
         </main>
       </div>
     </div>
